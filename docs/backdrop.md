@@ -1,0 +1,7 @@
+# Demo backdrop
+
+The built-in image generation tool (ImageGen) created [Afterglow](../public/ridgeline.png) for the demo. The runner and landscape are fictional. The editor draws the routes and distance independently on a canvas.
+
+## Prompt
+
+Create a stunning photorealistic outdoor sports campaign photograph as a vertical 9:16 full-bleed background plate for a running film. In the lower third, a lone small but distinct athletic adult trail runner in a vivid vermilion-orange windbreaker, black running shorts and trail shoes, seen from behind mid stride, running away on a narrow winding trail along a dramatic rocky grass ridge in the French Pyrenees at sunset. Place the runner's head around 66% down the image, near horizontal center, feet at 81%. The mountains occupy ONLY the lower 40 percent, fading into many dreamy hazy layers of indigo and mauve, warm orange light catches the edge of the ridge and runner. A monumental open sky occupies top 60 percent of image: beautiful softly textured rich dark denim blue at top gently fading to lavender and softly glowing peach orange evening light along horizon. A few wisps of pink clouds around edges at horizon. Keep upper center sky calm and empty, enough dark blue negative space for later graphics. Low camera angle, backlit cinematic real landscape, tactile 35mm grain, authentic editorial trail photography, subtle motion in the runner, compelling framing, clean. No sun disk, no text, no graphics, no lines, no logos, no frame or border, no UI.

@@ -31,6 +31,9 @@ jobs:
             npx playwright install --with-deps chrome
           fi
       - run: npm run test:e2e
+      - name: Include the verified demo in the published site
+        if: github.ref == 'refs/heads/main'
+        run: cp renders/tracebeat.mp4 dist/tracebeat.mp4
       - uses: actions/upload-pages-artifact@v5
         if: github.ref == 'refs/heads/main'
         with:
