@@ -1,3 +1,4 @@
+import { revealExponent } from './duration.ts'
 import { peakDelay, sample, type Music } from './music.ts'
 import { locate, startOf, type Cue, type Figure } from './timing.ts'
 import { layout, positions, type Track } from './layout.ts'
@@ -70,7 +71,7 @@ export function arrange(source: Cue[], count: number, music?: Music, progressive
     // Let the first few tracks linger, then add slightly larger groups.
     const n =
       progressive && steps > 1
-        ? 1 + Math.round((count - 1) * (max(0, step) / (steps - 1)) ** 1.25)
+        ? 1 + Math.round((count - 1) * (max(0, step) / (steps - 1)) ** revealExponent)
         : count
     const start = startOf(cues, i)
     const span = seconds - travelTime(cues, i, music)

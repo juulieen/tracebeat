@@ -12,7 +12,7 @@ function mean(data: Float32Array, from: number, to: number) {
 
 // Find the best sequence of cuts over the whole excerpt. A loud entrance
 // can displace several weaker cuts, even if it's far from a template time.
-function boundaries(music: Music, duration: number) {
+function boundaries(music: Music, duration: number, sections: number) {
   const edge = (time: number, score = 0): Moment => ({ time, kind: 'accent', score })
   const nodes = music.events.filter(
     (e) => e.time >= 1.1 && Math.round((duration - e.time) * hz) >= 65,
@@ -26,7 +26,7 @@ function boundaries(music: Music, duration: number) {
   nodes.push(edge(duration))
   const last = nodes.length - 1
   // Reserve space for short repeated phrases between the main cuts.
-  const limit = Math.max(12, minimum)
+  const limit = Math.max(12 * sections, minimum)
   const best = Array.from({ length: limit + 1 }, () =>
     new Float64Array(nodes.length).fill(-Infinity),
   )
@@ -81,8 +81,8 @@ function climax(music: Music, cuts: Moment[]) {
   return index
 }
 
-export function compose(music: Music, duration: number): Cue[] {
-  const cuts = boundaries(music, duration)
+export function compose(music: Music, duration: number, sections = 1): Cue[] {
+  const cuts = boundaries(music, duration, sections)
   const peak = climax(music, cuts)
   const cues: Cue[] = []
   for (let i = 0; i < cuts.length - 1; i++) {
@@ -112,13 +112,13 @@ export function compose(music: Music, duration: number): Cue[] {
     else figure = choose('eye', 'heart', 'drift', 'glass')
     cues.push({ figure, seconds })
   }
-  return answerPhrases(cues, music.phrases)
+  return answerPhrases(cues, music.phrases, maxFigures * sections)
 }
 
 // Keep the main cuts and fill the gaps in a repeated phrase with the same
 // two alternating poses. Add the entire response or none of it so the rhythm
 // never drops a note halfway through a phrase.
-function answerPhrases(cues: Cue[], phrases: number[][]) {
+function answerPhrases(cues: Cue[], phrases: number[][], limit: number) {
   if (!phrases.length) return cues
   const ms = (seconds: number) => Math.round(seconds * 1000)
   const duration = ms(startOf(cues, cues.length))
@@ -130,7 +130,7 @@ function answerPhrases(cues: Cue[], phrases: number[][]) {
       last = times.at(-1)!
     if (duration - last < 500) continue
     const nearby = shots.filter((s) => s.time > first - 500 && s.time < last + 500)
-    if (shots.length + times.length - nearby.length > maxFigures) continue
+    if (shots.length + times.length - nearby.length > limit) continue
     if (nearby.some((s) => !times.includes(s.time))) continue
     const fixed = times.map((time) => nearby.find((s) => s.time === time)?.figure)
     // The climax can stand in for one response, but must never repeat.

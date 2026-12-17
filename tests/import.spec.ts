@@ -182,7 +182,14 @@ test('a single selection spans all pages and imports 1,000 routes from a Strava 
   const count = page.getByRole('spinbutton', { name: 'Route count on screen' })
   await expect(count).toHaveValue('16')
   await expect(count).toHaveAttribute('max', '1000')
-  await page.getByRole('slider', { name: 'Playhead' }).press('End')
+  const playhead = page.getByRole('slider', { name: 'Playhead' })
+  await expect(playhead).toHaveAttribute('aria-valuemax', '108')
+  await expect(page.locator('.strip div')).toHaveCount(48)
+  const reveal = page.getByRole('switch', { name: 'Gradual reveal' })
+  await reveal.check()
+  await expect(playhead).toHaveAttribute('aria-valuemax', '198')
+  await reveal.uncheck()
+  await playhead.press('End')
   await page.getByRole('button', { name: 'Choose routes' }).click()
   const picker = page.getByRole('dialog', { name: 'Choose routes' })
   await expect(picker.locator('.choices button')).toHaveCount(48)
@@ -193,6 +200,12 @@ test('a single selection spans all pages and imports 1,000 routes from a Strava 
   await picker.getByRole('button', { name: 'Apply' }).click()
   await expect(count).toHaveAttribute('max', '998')
   await expect(count).toHaveValue('16')
+  await page.getByRole('button', { name: 'Choose routes' }).click()
+  await picker.getByRole('button', { name: 'Clear all' }).click()
+  await picker.locator('.choices button').first().click()
+  await picker.getByRole('button', { name: 'Apply' }).click()
+  await expect(playhead).toHaveAttribute('aria-valuemax', '18')
+  await expect(playhead).toHaveAttribute('aria-valuenow', '0')
 })
 
 test('loose files are read progressively and cancelling restores the previous edit', async ({
@@ -209,7 +222,7 @@ test('loose files are read progressively and cancelling restores the previous ed
     }
   })
   await page.goto('/')
-  const files = Array.from({ length: 150 }, (_, i) => ({
+  const files = Array.from({ length: 250 }, (_, i) => ({
     name: i + 1 + '.gpx',
     mimeType: 'application/gpx+xml',
     buffer: Buffer.from(gpx),
@@ -237,10 +250,12 @@ test('loose files are read progressively and cancelling restores the previous ed
     '0',
   )
   await page.evaluate(() => window.dispatchEvent(new Event('resume')))
-  await expect(progress).toHaveAttribute('value', '150')
+  await expect(progress).toHaveAttribute('value', '250')
+  await expect(page.locator('.timecode')).toContainText('00:18.0')
   await expect(info).toContainText('16 routes')
   await page.getByRole('button', { name: 'Show all' }).click()
-  await expect(info).toContainText('150 routes')
+  await expect(info).toContainText('250 routes')
+  await expect(page.locator('.timecode')).toContainText('00:36.0')
   await expect(video).toBeEnabled()
   await expect(progress).toBeHidden()
 })

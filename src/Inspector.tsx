@@ -12,6 +12,7 @@ import {
   RotateCcw,
 } from 'lucide-react'
 import type { Style } from './scene.ts'
+import { maxDuration, normalDuration } from './duration.ts'
 import { figures, maxFigures, type Cue, type Figure, type Timing, type Mode } from './timing.ts'
 import { FigureIcon } from './Figures.tsx'
 import { RouteIcon } from './Timeline.tsx'
@@ -88,6 +89,10 @@ function FileRow({ kind, title, subtitle, icon, accept, select, fr }: InputProps
 type Props = {
   fr: boolean
   selection: Selection
+  autoDuration: boolean
+  setAutoDuration: (value: boolean) => void
+  duration: number
+  limited: boolean
   setSelection: (s: Selection) => void
   importTracks: ImportTracks
   importProgress: { done: number; total: number } | null
@@ -111,6 +116,10 @@ const colors = ['#ff581b', '#ffffff', '#d5ff47', '#54d9ff', '#cd99ff', '#ff6397'
 export function Inspector({
   fr,
   selection,
+  autoDuration,
+  setAutoDuration,
+  duration,
+  limited,
   setSelection,
   importTracks,
   importProgress,
@@ -131,6 +140,7 @@ export function Inspector({
 }: Props) {
   const cues = timing.cues
   const cue = cues[index]
+  const maxSeconds = Math.min(10, Math.round((maxDuration - duration + cue.seconds) * 100) / 100)
   function update(patch: Partial<Cue>) {
     retime({ ...timing, cues: cues.map((old, i) => (i === index ? { ...old, ...patch } : old)) })
   }
@@ -147,6 +157,27 @@ export function Inspector({
   const demo = routes === samples
   const demoSong = song?.demo
   const credit = song?.credit
+  function durationHint() {
+    if (selection.reading)
+      return fr ? 'Calcul à la fin de l’import.' : 'Calculated when import finishes.'
+    if (limited)
+      return fr
+        ? 'Durée maximale atteinte. Pour ralentir le défilement, affiche plus de tracés à la fois ou réduis la sélection.'
+        : 'Maximum duration reached. Show more routes at once or select fewer to slow the rotation.'
+    if (song?.demo && duration > normalDuration) {
+      const passes = duration / normalDuration
+      return fr
+        ? passes + ' passages complets de « ' + song.name + ' ».'
+        : song.name + ' plays ' + passes + ' times in full.'
+    }
+    if (song && duration + timing.start > song.buffer.duration)
+      return fr
+        ? 'La musique reprend au début du fichier.'
+        : 'The music loops from the start of the file.'
+    return fr
+      ? 'La durée s’adapte à la sélection et au nombre de tracés visibles.'
+      : 'Length follows your selection and the number of routes on screen.'
+  }
   const alternatives = (Object.keys(soundtracks) as Soundtrack[]).filter((id) => id !== demoSong)
   const demoPhoto = background.url === './ridgeline.png'
   const props = { fr, select }
@@ -276,7 +307,7 @@ export function Inspector({
             </button>
             <button
               title={fr ? 'Ajouter une figure' : 'Add figure'}
-              disabled={cues.length >= maxFigures}
+              disabled={cues.length >= maxFigures || duration + 2 > maxDuration}
               onClick={insert}
             >
               <Plus size={18} />
@@ -344,7 +375,7 @@ export function Inspector({
                 type="number"
                 step=".01"
                 min=".5"
-                max="10"
+                max={maxSeconds}
                 defaultValue={cue.seconds}
                 onFocus={stop}
                 onKeyDown={(e) => {
@@ -353,7 +384,7 @@ export function Inspector({
                 onBlur={(e) => {
                   const raw = e.target.valueAsNumber
                   const seconds = Number.isFinite(raw)
-                    ? Math.min(10, Math.max(0.5, Math.round(raw * 100) / 100))
+                    ? Math.min(maxSeconds, Math.max(0.5, Math.round(raw * 100) / 100))
                     : cue.seconds
                   e.target.value = String(seconds)
                   if (seconds !== cue.seconds) update({ seconds })
@@ -392,6 +423,24 @@ export function Inspector({
       </section>
       <section className="appearance">
         <RouteSelection {...{ fr, selection, setSelection, stop }} importing={!!importProgress} />
+        {selection.cycling && mode === 'adaptive' && (
+          <div className="duration-setting">
+            <label className="row">
+              {fr ? 'Durée automatique' : 'Auto duration'}
+              <span id="duration-value" aria-hidden="true">
+                {Math.floor(duration / 60)}:{String(Math.floor(duration % 60)).padStart(2, '0')}
+              </span>
+              <input
+                type="checkbox"
+                role="switch"
+                checked={autoDuration}
+                aria-describedby={autoDuration ? 'duration-value duration-hint' : 'duration-value'}
+                onChange={(e) => setAutoDuration(e.target.checked)}
+              />
+            </label>
+            {autoDuration && <small id="duration-hint">{durationHint()}</small>}
+          </div>
+        )}
         <div className="row">
           {fr ? 'Couleur' : 'Color'}
           <div className="swatches">

@@ -445,3 +445,84 @@ test('Auto recomposes for the excerpt while a manual edit survives auditioning a
   await expect(shapes.first()).not.toHaveAttribute('title', before[0]!.replace('Wings', 'Spiral'))
   await expect(page.locator('.timecode')).toContainText('00:18.0')
 })
+
+test('auto duration retimes both playback and the timeline without changing manual cuts', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const start = AudioBufferSourceNode.prototype.start
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      document.documentElement.dataset.playingLength = String(this.buffer?.duration)
+      return start.apply(this, args)
+    }
+  })
+  await page.goto('/')
+  const cycling = page.getByRole('switch', { name: 'Cycle through routes' })
+  const length = page.getByRole('switch', { name: 'Auto duration' })
+  const count = page.getByRole('spinbutton', { name: 'Route count' })
+  const playhead = page.getByRole('slider', { name: 'Playhead' })
+  const seconds = (n: number) => expect(playhead).toHaveAttribute('aria-valuemax', String(n))
+  const sound = (n: number) =>
+    expect(page.locator('html')).toHaveAttribute('data-playing-length', String(n))
+  const setCount = async (n: number) => {
+    await count.fill(String(n))
+    await count.press('Enter')
+  }
+  await cycling.check()
+  await expect(length).toBeChecked()
+  await page.getByRole('button', { name: 'Play', exact: true }).click()
+  await sound(18)
+  await setCount(1)
+  await seconds(36)
+  await sound(36)
+  await expect(page.locator('.duration-setting')).toContainText('0:36')
+  const shots = await page
+    .locator('.strip div')
+    .evaluateAll((nodes) => nodes.map((el) => el.getAttribute('title')))
+  expect(shots.slice(8)).toEqual(shots.slice(0, 8))
+  await length.uncheck()
+  await seconds(18)
+  await sound(18)
+  await page.getByRole('button', { name: 'Pause', exact: true }).click()
+  await length.check()
+  await seconds(36)
+  await page.getByRole('button', { name: 'Manual', exact: true }).click()
+  await setCount(16)
+  await seconds(36)
+  await expect(length).toBeHidden()
+  await page.getByRole('button', { name: 'Sync cuts', exact: true }).click()
+  await seconds(36)
+  await page.getByRole('button', { name: 'Auto', exact: true }).click()
+  await seconds(18)
+  await page.getByRole('button', { name: 'Manual', exact: true }).click()
+  await seconds(36)
+  expect(
+    await page
+      .locator('.strip div')
+      .evaluateAll((nodes) => nodes.map((el) => el.getAttribute('title'))),
+  ).toEqual(shots)
+  await page.getByRole('button', { name: 'Reset' }).click()
+  await seconds(18)
+  await expect(cycling).not.toBeChecked()
+})
+
+test('uploaded music uses a continuous excerpt from the chosen offset for the fitted duration', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await page.getByLabel('Import music').setInputFiles('public/ridgeline.mp3')
+  await page.getByRole('switch', { name: 'Cycle through routes' }).check()
+  const count = page.getByRole('spinbutton', { name: 'Route count' })
+  await count.fill('2')
+  await count.press('Enter')
+  await page.getByRole('switch', { name: 'Gradual reveal' }).check()
+  const start = page.getByRole('spinbutton', { name: 'Audio start (s)' })
+  await start.fill('3')
+  await start.press('Enter')
+  await expect(start).toHaveValue('3')
+  await expect(page.locator('.timecode')).toContainText('00:25.0')
+  await expect(page.locator('.duration-setting')).toContainText('loops')
+  await page.getByRole('switch', { name: 'Auto duration' }).uncheck()
+  await expect(page.locator('.timecode')).toContainText('00:18.0')
+  await expect(start).toHaveValue('3')
+})

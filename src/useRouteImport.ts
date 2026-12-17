@@ -70,6 +70,7 @@ export function useRouteImport(
         routes,
         order: routes,
         poolSize: routes.length,
+        reading: !finished,
         fromStrava,
         cycling: first ? (finished ? routes.length : total) > defaultVisible : prev.cycling,
       }))

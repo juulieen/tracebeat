@@ -451,6 +451,15 @@ small {
 .reveal-routes {
   gap: 8px;
 }
+.duration-setting small {
+  display: block;
+  margin-top: 6px;
+  line-height: 1.45;
+}
+.duration-setting span {
+  font-variant-numeric: tabular-nums;
+}
+.duration-setting span,
 .reveal-routes span {
   margin-left: auto;
   color: #ff956c;

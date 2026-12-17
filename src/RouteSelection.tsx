@@ -13,6 +13,7 @@ export function initialSelection(routes: Route[]) {
     progressive: false,
     cycling: false,
     fromStrava: false,
+    reading: false,
     poolSize: routes.length,
   }
 }
@@ -91,11 +92,7 @@ export function RouteSelection({ fr, selection, setSelection, stop, importing }:
             disabled={limit === 1}
             aria-label={label}
             value={draft ?? count}
-            onChange={(e) => {
-              const n = e.currentTarget.valueAsNumber
-              setDraft(e.currentTarget.value)
-              if (Number.isInteger(n) && n >= 1 && n <= limit) resize(n)
-            }}
+            onChange={(e) => setDraft(e.currentTarget.value)}
             onFocus={(e) => e.target.select()}
             onKeyDown={(e) => {
               if (e.key === 'Enter') e.currentTarget.blur()

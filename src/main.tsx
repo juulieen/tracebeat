@@ -17,10 +17,11 @@ import {
   type Mode,
 } from './timing.ts'
 import { compose } from './compose.ts'
+import { normalDuration, routeDuration } from './duration.ts'
 import { arrange } from './choreography.ts'
 import { rotation } from './rotation.ts'
 import { initialSelection } from './RouteSelection.tsx'
-import { align, analyze } from './music.ts'
+import { align, analyze, repeatMusic } from './music.ts'
 import { loadBackdrop, tile, type Backdrop, type Scene, type Style } from './scene.ts'
 import { Inspector, type Kind, type Media } from './Inspector.tsx'
 import { defaultTrack, soundtracks, type Song, type Soundtrack } from './soundtracks.ts'
@@ -62,34 +63,49 @@ function App() {
   const [song, setSong] = useState<Song | null>(null)
   const [edit, setTiming] = useState<Timing>(defaults)
   const [mode, setMode] = useState<Mode>('adaptive')
+  const [autoDuration, setAutoDuration] = useState(true)
   const [style, setStyle] = useState<Style>(visual)
   const [expanded, setExpanded] = useState(false)
   const [notice, setNotice] = useState('')
   const [loading, setLoading] = useState(true)
   const [progress, setProgress] = useState<number | null>(null)
   const controller = useRef<AbortController | null>(null)
-  const duration = startOf(edit.cues, edit.cues.length)
-  const audio = useMemo(
-    () => (song ? excerpt(song.buffer, edit.start, duration) : null),
-    [song, edit.start, duration],
+  const { order, count, cycling, poolSize, progressive } = selection
+  const fitted = routeDuration(selection, !!song?.demo)
+  // Rebuild the soundtrack once, after the last valid route is known.
+  const fitting = mode === 'adaptive' && cycling && autoDuration && !selection.reading
+  const duration = fitting ? fitted.seconds : startOf(edit.cues, edit.cues.length)
+  const passes =
+    song?.demo && !edit.start && duration % normalDuration === 0 ? duration / normalDuration : 1
+  const section = duration / passes
+  const fade = !song?.demo && duration > normalDuration
+  const source = useMemo(
+    () => (song ? excerpt(song.buffer, edit.start, section, fade) : null),
+    [song, edit.start, section, fade],
   )
-  const music = useMemo(
+  const audio = useMemo(
+    () => (source && passes > 1 ? excerpt(source, 0, duration) : source),
+    [source, passes, duration],
+  )
+  const analysis = useMemo(
     () =>
-      audio
+      source
         ? analyze(
-            Array.from({ length: audio.numberOfChannels }, (_, ch) => audio.getChannelData(ch)),
-            audio.sampleRate,
+            Array.from({ length: source.numberOfChannels }, (_, ch) => source.getChannelData(ch)),
+            source.sampleRate,
           )
         : null,
-    [audio],
+    [source],
   )
+  const music = useMemo(() => analysis && repeatMusic(analysis, passes), [analysis, passes])
   const timing = useMemo(() => {
-    if (!music || mode === 'manual') return edit
-    const cues = mode === 'adaptive' ? compose(music, duration) : align(edit.cues, music.accents)
+    if (!analysis || !music || mode === 'manual') return edit
+    if (mode === 'sync') return { start: edit.start, cues: align(edit.cues, music.accents) }
+    const sequence = compose(analysis, section, Math.ceil(section / normalDuration))
+    const cues = passes === 1 ? sequence : Array.from({ length: passes }, () => sequence).flat()
     return { start: edit.start, cues }
-  }, [mode, music, edit, duration])
+  }, [mode, analysis, music, edit, section, passes])
   const cues = timing.cues
-  const { order, count, cycling, poolSize, progressive } = selection
   const total = cycling ? poolSize : count
   const plan = useMemo(
     () => arrange(cues, count, music ?? undefined, progressive),
@@ -201,6 +217,7 @@ function App() {
             : 'Strava routes cleared from this session.',
         )
       setTiming(defaults)
+      setAutoDuration(true)
       setMode('adaptive')
       setStyle(visual)
     } catch {
@@ -379,6 +396,10 @@ function App() {
             fr,
             selection,
             setSelection,
+            autoDuration,
+            setAutoDuration,
+            duration,
+            limited: fitting && fitted.limited,
             importTracks,
             importProgress: importer.progress,
             cancelImport: () => {

@@ -1,4 +1,4 @@
-// Durations are stored in seconds, independent of the GPX count.
+// Figure lengths are stored in seconds.
 export const figures = {
   drift: ['Drift', 'Envol'],
   wall: ['Grid', 'Grille'],
@@ -51,7 +51,7 @@ export function locate(cues: Cue[], seconds: number) {
 
 // Materialize the exact same excerpt for playback, waveform and export.
 // The selected song loops at its end when a montage runs longer.
-export function excerpt(song: AudioBuffer, start: number, duration: number) {
+export function excerpt(song: AudioBuffer, start: number, duration: number, fadeOut = false) {
   const first = Math.min(song.length - 1, Math.round(start * song.sampleRate))
   const buffer = new AudioBuffer({
     numberOfChannels: Math.min(2, song.numberOfChannels),
@@ -62,6 +62,10 @@ export function excerpt(song: AudioBuffer, start: number, duration: number) {
     const source = song.getChannelData(channel)
     const out = buffer.getChannelData(channel)
     for (let i = 0; i < out.length; i++) out[i] = source[(first + i) % source.length]
+    if (fadeOut && (first + out.length) % source.length !== 0) {
+      const fade = Math.min(out.length, Math.round(0.5 * song.sampleRate))
+      for (let i = 0; i < fade; i++) out[out.length - 1 - i] *= i / fade
+    }
   }
   return buffer
 }

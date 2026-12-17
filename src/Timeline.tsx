@@ -97,6 +97,36 @@ export function Timeline({
     const box = e.currentTarget.getBoundingClientRect()
     jump(((e.clientX - box.left) / box.width) * duration)
   }
+  // The playhead moves every frame. Rebuild the long strip only on a cut.
+  const figuresStrip = useMemo(
+    () =>
+      cues.map(({ figure, seconds }, i) => (
+        <div
+          key={i}
+          title={figures[figure][fr ? 1 : 0] + ' · ' + seconds + ' s'}
+          style={{ flex: seconds }}
+          className={index === i ? 'active' : ''}
+        >
+          <FigureIcon figure={figure} />
+          <span>{figures[figure][fr ? 1 : 0]}</span>
+        </div>
+      )),
+    [cues, index, fr],
+  )
+  const markers = useMemo(
+    () =>
+      music?.events.map((a) => (
+        <i
+          key={a.time}
+          className={a.kind}
+          style={{
+            left: (100 * a.time) / duration + '%',
+            height: Math.min(100, 10 + a.score * 55) + '%',
+          }}
+        />
+      )),
+    [music, duration],
+  )
   const prev = fr ? 'Figure précédente' : 'Previous figure'
   const next = fr ? 'Figure suivante' : 'Next figure'
   const sound = fr ? 'Son de l’aperçu' : 'Preview sound'
@@ -167,31 +197,10 @@ export function Timeline({
           if (e.currentTarget.hasPointerCapture(e.pointerId)) seek(e)
         }}
       >
-        <div className="strip">
-          {cues.map(({ figure, seconds }, i) => (
-            <div
-              key={i}
-              title={figures[figure][fr ? 1 : 0] + ' · ' + seconds + ' s'}
-              style={{ flex: seconds }}
-              className={index === i ? 'active' : ''}
-            >
-              <FigureIcon figure={figure} />
-              <span>{figures[figure][fr ? 1 : 0]}</span>
-            </div>
-          ))}
-        </div>
+        <div className="strip">{figuresStrip}</div>
         <div className="wave">
           {audio && <Wave audio={audio} />}
-          {music?.events.map((a) => (
-            <i
-              key={a.time}
-              className={a.kind}
-              style={{
-                left: (100 * a.time) / duration + '%',
-                height: Math.min(100, 10 + a.score * 55) + '%',
-              }}
-            />
-          ))}
+          {markers}
         </div>
         <div className="cursor" style={{ left: progress }} />
       </div>

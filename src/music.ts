@@ -232,3 +232,41 @@ export function align(cues: Cue[], accents: Accent[]): Cue[] {
     seconds: Math.round((starts[i + 1] - starts[i]) * 1000) / 1000,
   }))
 }
+
+// A repeated demo uses the exact same musical cues on every pass. Reuse
+// the analysis and offset the integrated motion so it never jumps back.
+export function repeatMusic(music: Music, passes: number): Music {
+  if (passes === 1) return music
+  const frames = music.energy.length
+  const times = Array.from({ length: passes }, (_, pass) => pass * frames)
+  const repeat = (data: Float32Array) => {
+    const result = new Float32Array(frames * passes)
+    for (const offset of times) result.set(data, offset)
+    return result
+  }
+  const motion = new Float64Array(frames * passes + 1)
+  for (const offset of times) {
+    const start = motion[offset]
+    for (let i = 1; i <= frames; i++) motion[offset + i] = start + music.motion[i]
+  }
+  const shift = (time: number, offset: number) => (Math.round(time * hz) + offset) / hz
+  return {
+    motion,
+    energy: repeat(music.energy),
+    build: repeat(music.build),
+    bass: repeat(music.bass),
+    light: repeat(music.light),
+    level: repeat(music.level),
+    attack: repeat(music.attack),
+    punch: repeat(music.punch),
+    accents: times.flatMap((offset) =>
+      music.accents.map((a) => ({ ...a, time: shift(a.time, offset) })),
+    ),
+    events: times.flatMap((offset) =>
+      music.events.map((e) => ({ ...e, time: shift(e.time, offset) })),
+    ),
+    phrases: times.flatMap((offset) =>
+      music.phrases.map((phrase) => phrase.map((t) => shift(t, offset))),
+    ),
+  }
+}

@@ -8,7 +8,8 @@ export function usePlayer(scene: Scene | null, audio: AudioBuffer | null) {
   const source = useRef<AudioBufferSourceNode | null>(null)
   const [playing, setPlaying] = useState(false)
   const [muted, setMuted] = useState(false)
-  const [time, setTime] = useState(0)
+  const [position, setTime] = useState(0)
+  const time = audio && position >= audio.duration ? 0 : position
   const started = useRef(0)
   const clip = scene?.background instanceof HTMLVideoElement ? scene.background : null
 
@@ -53,6 +54,13 @@ export function usePlayer(scene: Scene | null, audio: AudioBuffer | null) {
     setTime(t)
     if (source.current) play(t)
   }
+
+  // Resizing a running edit needs a new audio source as well as a new
+  // timeline. Preserve the playhead if it still lies inside the new edit.
+  useEffect(() => {
+    if (position !== time) setTime(time)
+    if (source.current && source.current.buffer !== audio) play(time)
+  }, [audio])
 
   useEffect(() => {
     if (!playing || !audio) return
