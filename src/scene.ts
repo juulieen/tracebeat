@@ -1,5 +1,6 @@
 import { sample, type Music } from './music.ts'
-import type { Timing } from './timing.ts'
+import { startOf, type Timing } from './timing.ts'
+import type { MusicCredit } from './soundtracks.ts'
 import { formation, type arrange, ease } from './choreography.ts'
 import type { Route } from './routes.ts'
 import { routeAt, type rotation } from './rotation.ts'
@@ -20,6 +21,7 @@ export type Scene = {
   plan: ReturnType<typeof arrange>
   slots: ReturnType<typeof rotation>
   music: Music
+  credit?: MusicCredit
 }
 export const width = 1080,
   height = 1920,
@@ -136,6 +138,7 @@ export function paint(ctx: CanvasRenderingContext2D, scene: Scene, time: number)
   ctx.scale(ctx.canvas.width / width, ctx.canvas.height / height)
   backdrop(ctx, scene, time)
   const half = (width * style.size) / 200
+  ctx.save()
   ctx.translate(width / 2, (height * style.height) / 100)
   const bass = sample(music.bass, time)
   const hit = sample(music.attack, time)
@@ -157,4 +160,32 @@ export function paint(ctx: CanvasRenderingContext2D, scene: Scene, time: number)
     ctx.drawImage(tile, card.x * scale - side / 2, card.y * scale - side / 2, side, side)
   }
   ctx.restore()
+  if (scene.credit) {
+    const { cues } = scene.timing
+    endCredit(ctx, scene.credit, startOf(cues, cues.length), time)
+  }
+  ctx.restore()
+}
+
+// Keep the credit visible even when social platforms strip file metadata.
+function endCredit(
+  ctx: CanvasRenderingContext2D,
+  credit: MusicCredit,
+  duration: number,
+  time: number,
+) {
+  if (time < duration - 4) return
+  ctx.globalAlpha = duration <= 4 ? 1 : ease(duration - 4, duration - 3.55, time)
+  const shade = ctx.createLinearGradient(0, height - 250, 0, height)
+  shade.addColorStop(0, 'transparent')
+  shade.addColorStop(0.65, '#080913bf')
+  shade.addColorStop(1, '#080913df')
+  ctx.fillStyle = shade
+  ctx.fillRect(0, height - 250, width, 250)
+  ctx.textAlign = 'center'
+  ctx.fillStyle = '#fff'
+  ctx.font = '600 35px Inter, sans-serif'
+  ctx.fillText(`${credit.name} · ${credit.artist}`, width / 2, height - 100)
+  ctx.font = '28px Inter, sans-serif'
+  ctx.fillText(credit.caption, width / 2, height - 54)
 }

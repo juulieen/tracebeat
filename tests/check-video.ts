@@ -6,10 +6,13 @@ import { expect } from '@playwright/test'
 export type Snapshot = { time: number; mask: number[] }
 export function checkVideo(path: string, snapshots: Snapshot[]) {
   const metadata = JSON.parse(
-    execFileSync('ffprobe', ['-v', 'error', '-show_streams', '-of', 'json', path], {
+    execFileSync('ffprobe', ['-v', 'error', '-show_streams', '-show_format', '-of', 'json', path], {
       encoding: 'utf8',
     }),
   )
+  expect(metadata.format.tags.comment).toContain('Monkeys Spinning Monkeys')
+  expect(metadata.format.tags.comment).toContain('Kevin MacLeod')
+  expect(metadata.format.tags.comment).toContain('https://creativecommons.org/licenses/by/4.0/')
   expect(metadata.streams).toEqual(
     expect.arrayContaining([
       expect.objectContaining({

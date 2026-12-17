@@ -12,7 +12,7 @@ An eye blinks above the mountains. It turns into an hourglass, then a clock. Loo
 
 1. **Choose your routes.** Import GPX files or try the 24 fictional demo routes. Tracebeat starts with up to 16. In **Routes**, drag **Count** or type a number. Use **Choose** to pick individual routes by their outline and distance.
 2. **Pick a backdrop.** Drop a photo or video onto the second media tile. The editor center-crops it to 9:16. Adjust the height and size to fit the sky. Turn off Nightfall to preserve your original lighting.
-3. **Choose the soundtrack.** Drop a song onto Music and set the start of your excerpt. The backdrop is muted. To use its audio, select the same video in Music if your browser can decode it. Short files loop.
+3. **Choose the soundtrack.** Switch between the two [demo tracks](#about-the-demo) below the music tile, or drop your own song onto the tile and set the start of your excerpt. The backdrop is muted. To use its audio, select the same video in Music if your browser can decode it. Short files loop.
 4. **Edit the choreography.** Scrub the timeline to select a figure. Change it in the dropdown, add another, or choose Empty sky for a pause. Each of the 1–12 figures can last from 0.5 to 10 seconds.
 5. **Fine-tune by ear.** Press **M** or tap the diamond to move the nearest transition to the playhead. Only the two neighboring durations change. Manual timing edits lock the cuts. Switch **Sync cuts to music** back on to find nearby accents again.
 6. **Export.** Download a 1080 × 1920 video at 30 fps. Desktop Chrome is the tested MP4 path. The editor tries WebM if H.264 encoding is unavailable.
@@ -56,6 +56,10 @@ npm run dev
 
 ## About the demo
 
-The choreography was inspired by [this running edit by Ishan Sharma](https://www.instagram.com/reels/Df4gmryhkVC/). The demo uses [fictional GPX silhouettes](src/demo.ts), a [generated mountain backdrop](docs/backdrop.md) and an original score. [Ridgeline](scripts/score.mjs) is synthesized in JavaScript. Rebuild it with `npm run score` and FFmpeg.
+The choreography was inspired by [this running edit by Ishan Sharma](https://www.instagram.com/reels/Df4gmryhkVC/). The demo uses [fictional GPX silhouettes](src/demo.ts) and a [generated mountain backdrop](docs/backdrop.md).
+
+**[Monkeys Spinning Monkeys](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400011)** by Kevin MacLeod (incompetech.com) is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Tracebeat trims the recording to a musical phrase, speeds it up to fit 18 seconds, adjusts the gain and fades the edges. This license allows reuse, including commercial use, with attribution. Exports with this track include an end credit and the full attribution in the file metadata. Use **Credit** below the music tile to copy the attribution into your video description.
+
+**[Ridgeline](scripts/score.mjs)** is the original Tracebeat score, synthesized in JavaScript. Switch to it without resetting your edit. Rebuild it with `npm run score` and FFmpeg.
 
 [Third-party notices](https://juulieen.github.io/tracebeat/third-party.txt) · Independent project, unaffiliated with Strava.

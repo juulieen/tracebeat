@@ -9,7 +9,8 @@ import { rotation } from './rotation.ts'
 import { initialSelection } from './RouteSelection.tsx'
 import { align, analyze } from './music.ts'
 import { loadBackdrop, tile, type Backdrop, type Scene, type Style } from './scene.ts'
-import { Inspector, type Kind, type Media, type Song } from './Inspector.tsx'
+import { Inspector, type Kind, type Media } from './Inspector.tsx'
+import { soundtracks, type Song, type Soundtrack } from './soundtracks.ts'
 import { Timeline } from './Timeline.tsx'
 import { usePlayer } from './usePlayer.ts'
 import '@fontsource/barlow-condensed/latin-700-italic.css'
@@ -18,11 +19,18 @@ import './style.css'
 const original = { name: 'Afterglow', url: './ridgeline.png', video: false }
 const visual = { color: '#ff581b', size: 84, height: 30, distance: true, night: true }
 const decode = (data: ArrayBuffer) => new OfflineAudioContext(2, 1, 48000).decodeAudioData(data)
+
+async function loadSong(demo: Soundtrack): Promise<Song> {
+  const { name, url, credit } = soundtracks[demo]
+  const response = await fetch(url)
+  if (!response.ok) throw new Error('Missing soundtrack')
+  return { name, buffer: await decode(await response.arrayBuffer()), demo, credit }
+}
+
+const defaultSong = loadSong('monkeys')
 const demo = Promise.all([
   loadBackdrop(original.url),
-  fetch('./ridgeline.mp3')
-    .then((r) => r.arrayBuffer())
-    .then(decode),
+  defaultSong,
   document.fonts.load('italic 700 87px "Barlow Condensed"'),
 ])
 
@@ -80,9 +88,13 @@ function App() {
     () => (image ? order.slice(0, total).map(rasterize) : []),
     [order, total, image, rasterize],
   )
+  const credit = song?.credit
   const scene: Scene | null = useMemo(
-    () => (image && music ? { tiles, slots, plan, background: image, timing, style, music } : null),
-    [tiles, slots, plan, image, timing, style, music],
+    () =>
+      image && music
+        ? { tiles, slots, plan, background: image, timing, style, music, credit }
+        : null,
+    [tiles, slots, plan, image, timing, style, music, credit],
   )
   const player = usePlayer(scene, audio)
   const { index } = locate(cues, player.time)
@@ -139,10 +151,10 @@ function App() {
     setLoading(true)
     setNotice('')
     try {
-      const [photo, buffer] = await demo
+      const [photo, soundtrack] = await demo
       setImage(photo)
       setBackground(original)
-      setSong({ name: 'Ridgeline', buffer, demo: true })
+      setSong(soundtrack)
       setSelection(initialSelection(samples))
       setTiming(defaults)
       setAuto(true)
@@ -191,6 +203,19 @@ function App() {
   function toggleAuto() {
     if (auto) setTiming(timing)
     setAuto(!auto)
+  }
+  async function switchSong(track: Soundtrack) {
+    rewind()
+    setNotice('')
+    setLoading(true)
+    try {
+      setSong(await (track === 'monkeys' ? defaultSong : loadSong(track)))
+      setTiming({ ...edit, start: 0 })
+    } catch {
+      setNotice(fr ? 'Impossible de charger ce morceau.' : 'Could not load this track.')
+    } finally {
+      setLoading(false)
+    }
   }
   async function select(files: File[], kind: Kind) {
     rewind()
@@ -323,6 +348,7 @@ function App() {
             setSelection,
             background,
             song,
+            switchSong,
             timing,
             style,
             select,

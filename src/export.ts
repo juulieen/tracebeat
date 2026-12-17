@@ -32,6 +32,7 @@ export async function encode(
   }
   const format = mp4 ? new Mp4OutputFormat({ fastStart: 'in-memory' }) : new WebMOutputFormat()
   const output = new Output({ format, target: new BufferTarget() })
+  if (scene.credit) output.setMetadataTags({ comment: scene.credit.text })
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height

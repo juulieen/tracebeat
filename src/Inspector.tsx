@@ -1,9 +1,11 @@
 import { useRef, useState, type ReactNode } from 'react'
 import {
+  ArrowLeftRight,
   ArrowUpFromLine,
   AudioLines,
   Check,
   ChevronDown,
+  Copy,
   LockKeyhole,
   Trash2,
   Plus,
@@ -15,9 +17,9 @@ import { FigureIcon } from './Figures.tsx'
 import { RouteIcon } from './Timeline.tsx'
 import { RouteSelection, type Selection } from './RouteSelection.tsx'
 import { samples } from './demo.ts'
+import { soundtracks, type Song, type Soundtrack } from './soundtracks.ts'
 
 export type Media = { name: string; url: string; video: boolean }
-export type Song = { name: string; buffer: AudioBuffer; demo?: boolean }
 export type Kind = 'routes' | 'background' | 'song'
 type InputProps = {
   title: string
@@ -87,6 +89,7 @@ type Props = {
   setSelection: (s: Selection) => void
   background: Media
   song: Song | null
+  switchSong: (track: Soundtrack) => void
   timing: Timing
   style: Style
   select: InputProps['select']
@@ -106,6 +109,7 @@ export function Inspector({
   setSelection,
   background,
   song,
+  switchSong,
   timing,
   style,
   select,
@@ -134,6 +138,8 @@ export function Inspector({
   const routes = selection.routes
   const demo = routes === samples
   const demoSong = song?.demo
+  const credit = song?.credit
+  const alternate = demoSong === 'monkeys' ? 'ridgeline' : 'monkeys'
   const demoPhoto = background.url === './ridgeline.png'
   const props = { fr, select }
   return (
@@ -183,10 +189,24 @@ export function Inspector({
             icon={<AudioLines />}
             title={song?.name ?? '…'}
             subtitle={
-              (fr ? 'Musique' : 'Music') +
+              (credit?.artist ?? (fr ? 'Musique' : 'Music')) +
               (song ? ' · ' + Number(song.buffer.duration.toFixed(1)) + ' s' : '')
             }
           />
+          <div className="soundtracks">
+            <button onClick={() => switchSong(alternate)}>
+              <ArrowLeftRight size={14} />
+              {soundtracks[alternate].name}
+            </button>
+            {credit && (
+              <>
+                <a href={credit.license} target="_blank" rel="noreferrer">
+                  CC BY 4.0
+                </a>
+                <CopyCredit fr={fr} text={credit.text} />
+              </>
+            )}
+          </div>
         </div>
       </section>
       <section>
@@ -345,5 +365,25 @@ export function Inspector({
         {fr ? 'Tes fichiers restent sur cet appareil.' : 'Your files stay on this device.'}
       </footer>
     </aside>
+  )
+}
+
+function CopyCredit({ fr, text }: { fr: boolean; text: string }) {
+  const [copied, setCopied] = useState(false)
+  const label = fr ? 'Copier le crédit musical' : 'Copy music credit'
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      window.prompt(label, text)
+    }
+  }
+  return (
+    <button onClick={copy} title={label} aria-label={label}>
+      {copied ? <Check size={14} /> : <Copy size={14} />}
+      {copied ? (fr ? 'Copié' : 'Copied') : fr ? 'Crédit' : 'Credit'}
+    </button>
   )
 }

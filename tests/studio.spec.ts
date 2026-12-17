@@ -35,7 +35,7 @@ test('the demo plays, seeks by figure and exports with no network uploads', asyn
       await page.getByRole('slider', { name: 'Playhead' }).getAttribute('aria-valuenow'),
     )
     expect(
-      Math.abs(time - [0, 1.93, 3.08, 4.23, 6.24, 7.71, 9.56, 11.84, 13.66, 16.12][i]),
+      Math.abs(time - [0, 1.92, 3.08, 3.82, 6.44, 7.95, 9.81, 11.32, 13.91, 16.35][i]),
     ).toBeLessThan(0.035)
     await page.evaluate(
       () =>
@@ -66,6 +66,44 @@ test('the demo plays, seeks by figure and exports with no network uploads', asyn
   checkVideo('renders/tracebeat.mp4', snapshots)
   expect(errors).toEqual([])
   expect(requests).toEqual([])
+})
+
+test('switch demo music without losing route choices or manual cuts', async ({ page }) => {
+  await page.goto('/')
+  const music = page.locator('.song + .fileinfo')
+  const credit = page.getByRole('button', { name: 'Copy music credit' })
+  await expect(music).toContainText('Monkeys Spinning Monkeys')
+  await expect(music).toContainText('Kevin MacLeod')
+  await expect(page.getByRole('link', { name: 'CC BY 4.0' })).toHaveAttribute(
+    'href',
+    'https://creativecommons.org/licenses/by/4.0/',
+  )
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+  await credit.click()
+  await expect(credit).toHaveText('Copied')
+  const text = await page.evaluate(() => navigator.clipboard.readText())
+  expect(text).toContain('Kevin MacLeod')
+  expect(text).toContain('USUAN1400011')
+  expect(text).toContain('https://creativecommons.org/licenses/by/4.0/')
+  const count = page.getByRole('spinbutton', { name: 'Route count' })
+  await count.fill('9')
+  await count.press('Enter')
+  const sync = page.getByRole('switch', { name: 'Sync cuts to music' })
+  await sync.uncheck()
+  const cuts = () =>
+    page.locator('.strip div').evaluateAll((nodes) => nodes.map((el) => el.getAttribute('title')))
+  const locked = await cuts()
+  await page.getByRole('button', { name: 'Ridgeline', exact: true }).click()
+  await expect(music).toContainText('Ridgeline')
+  await expect(credit).toHaveCount(0)
+  await expect(count).toHaveValue('9')
+  await expect(sync).not.toBeChecked()
+  expect(await cuts()).toEqual(locked)
+  await sync.check()
+  expect(await cuts()).not.toEqual(locked)
+  await page.getByRole('button', { name: 'Monkeys Spinning Monkeys', exact: true }).click()
+  await expect(credit).toBeVisible()
+  await expect(count).toHaveValue('9')
 })
 
 test('local GPX, audio, video, style, seek and reset work in French', async ({
@@ -129,6 +167,7 @@ test('local GPX, audio, video, style, seek and reset work in French', async ({
   await expect(page.getByRole('button', { name: 'Lecture', exact: true })).toBeVisible()
   await expect(page.locator('.routes polyline').first()).toHaveAttribute('points', '10,50 110,50')
   await page.getByLabel('Importer de la musique').setInputFiles('public/ridgeline.mp3')
+  await expect(page.getByLabel('Copier le crédit musical')).toHaveCount(0)
   const sync = page.getByRole('switch', { name: 'Caler les coupes sur la musique' })
   await expect(sync).toBeChecked()
   await expect(page.locator('.wave i').first()).toBeVisible()
@@ -160,7 +199,13 @@ test('local GPX, audio, video, style, seek and reset work in French', async ({
   const result = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Exporter' }).click()
   await (await result).saveAs('renders/custom.mp4')
+  expect(
+    execFileSync('ffprobe', ['-v', 'error', '-show_format', 'renders/custom.mp4'], {
+      encoding: 'utf8',
+    }),
+  ).not.toContain('Kevin MacLeod')
   await page.getByRole('button', { name: 'Réinitialiser' }).click()
+  await expect(page.getByLabel('Copier le crédit musical')).toBeVisible()
   await expect(page.locator('.routes + .fileinfo')).toContainText('24 tracés')
   await expect(count).toHaveValue('16')
   await expect(sync).toBeChecked()

@@ -1,6 +1,10 @@
 // Bundle attribution alongside the static site without copying whole packages.
 import { readFile, writeFile } from 'node:fs/promises'
+import { musicCredit } from '../src/soundtracks.ts'
 const notices = [
+  'Demo soundtrack',
+  musicCredit.text,
+  '',
   'Third-party software used by Tracebeat',
   'Mediabunny and its AAC encoder are distributed under MPL-2.0.',
   'Source and rebuild instructions for the FFmpeg AAC encoder (LGPL-2.1+) are available at',
