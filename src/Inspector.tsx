@@ -262,6 +262,19 @@ export function Inspector({
           ))}
         </div>
         <small className="mode-description">{modes[mode][1]}</small>
+        <label className="row slider intensity">
+          <span>{fr ? 'Intensité' : 'Intensity'}</span>
+          <input
+            type="range"
+            min="0"
+            max="100"
+            value={style.intensity}
+            aria-label={fr ? 'Intensité' : 'Intensity'}
+            aria-valuetext={style.intensity + ' %'}
+            onChange={(e) => restyle({ ...style, intensity: e.currentTarget.valueAsNumber })}
+          />
+          <output>{style.intensity}%</output>
+        </label>
         <div className="timing">
           <label>
             <span>

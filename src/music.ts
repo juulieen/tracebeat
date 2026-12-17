@@ -1,12 +1,13 @@
 import FFT from 'fft.js'
 import { startOf, type Cue } from './timing.ts'
-import { hz, structure } from './structure.ts'
+import { hz, structure, type Moment } from './structure.ts'
 
 export type Accent = { time: number; strength: number }
 export type Music = ReturnType<typeof structure> & {
   accents: Accent[]
   bass: Float32Array
   attack: Float32Array
+  punch: Float32Array
   light: Float32Array
   level: Float32Array
   motion: Float64Array
@@ -34,10 +35,23 @@ function envelope(data: Float32Array, seconds: number) {
   for (let i = data.length - 2; i >= 0; i--) data[i] = data[i + 1] + blend * (data[i] - data[i + 1])
 }
 
-// Each selected accent crests on the note, with a shorter rise than fall.
-// Overlapping tails blend without clipping or restarting the whole shape.
-function pulses(accents: Accent[], frames: number) {
+export const peakDelay = 0.07
+
+// Gather before the note, cross the resting pose at maximum speed on the
+// attack, then ease back once. No oscillation or frame-to-frame state.
+function impulse(t: number) {
+  if (t < -peakDelay) return -0.5 - 0.5 * Math.cos((Math.PI * (t + peakDelay)) / 0.13)
+  if (t < peakDelay) return Math.sin((Math.PI * t) / (2 * peakDelay))
+  return 0.5 + 0.5 * Math.cos((Math.PI * (t - peakDelay)) / 0.26)
+}
+
+function pulses(accents: Accent[], events: Moment[], energy: Float32Array) {
+  const frames = energy.length
   const attack = new Float32Array(frames)
+  const punch = new Float32Array(frames)
+  // Give sustained bass returns priority even when their leading edge
+  // is too soft to register as an isolated onset.
+  const hits = events.filter((e) => e.kind === 'impact').map(({ time }) => ({ time, power: 1 }))
   const rise = Math.round(0.13 * hz)
   const fall = Math.round(0.33 * hz)
   const picked: number[] = []
@@ -45,6 +59,8 @@ function pulses(accents: Accent[], frames: number) {
     if (strength < 0.32) break
     if (picked.some((other) => Math.abs(time - other) < 0.42)) continue
     picked.push(time)
+    if (hits.every((other) => Math.abs(time - other.time) >= 0.42))
+      hits.push({ time, power: clamp((strength - 0.22) / 0.62) })
     const peak = Math.round(time * hz)
     const weight = clamp((strength - 0.28) / 0.56) ** 1.5
     for (let i = Math.max(0, peak - rise); i <= Math.min(frames - 1, peak + fall); i++) {
@@ -53,7 +69,15 @@ function pulses(accents: Accent[], frames: number) {
       attack[i] += (1 - attack[i]) * pulse
     }
   }
-  return attack
+  // The local energy gate damps isolated clicks and very quiet passages.
+  for (const { time, power } of hits) {
+    const peak = Math.round(time * hz)
+    const force = power * clamp((energy[peak] - 0.035) / 0.24)
+    const start = Math.max(0, peak - Math.round(0.2 * hz))
+    for (let i = start; i <= Math.min(frames - 1, peak + fall); i++)
+      punch[i] += force * impulse((i - peak) / hz)
+  }
+  return { attack, punch }
 }
 
 // A centered Hann window every 10 ms. Combine channel powers, so a stereo
@@ -134,8 +158,8 @@ export function analyze(channels: Float32Array[], sampleRate: number): Music {
   for (const peak of candidates.sort((a, b) => b.strength - a.strength)) {
     if (accents.every((other) => Math.abs(other.time - peak.time) > 0.16)) accents.push(peak)
   }
-  const attack = pulses(accents, frames)
   const dynamics = structure(level, bass, bands, accents)
+  const { attack, punch } = pulses(accents, dynamics.events, dynamics.energy)
   envelope(dynamics.build, 0.28)
   envelope(bass, 0.14)
   envelope(light, 0.085)
@@ -155,6 +179,7 @@ export function analyze(channels: Float32Array[], sampleRate: number): Music {
     light,
     level,
     attack,
+    punch,
     motion,
   }
 }

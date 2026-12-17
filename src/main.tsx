@@ -27,7 +27,14 @@ import '@fontsource/barlow-condensed/latin-700-italic.css'
 import './style.css'
 
 const original = { name: 'Afterglow', url: './ridgeline.png', video: false }
-const visual = { color: '#ff581b', size: 84, height: 30, distance: true, night: true }
+const visual = {
+  color: '#ff581b',
+  size: 84,
+  height: 30,
+  intensity: 75,
+  distance: true,
+  night: true,
+}
 const decode = (data: ArrayBuffer) => new OfflineAudioContext(2, 1, 48000).decodeAudioData(data)
 
 async function loadSong(demo: Soundtrack): Promise<Song> {
@@ -89,7 +96,7 @@ function App() {
   const resolution = count <= 4 && total <= 32 ? 640 : count <= 32 ? 320 : 160
   // Reuse the same canvases while dragging the count slider.
   const rasterize = useMemo(() => {
-    const cache = new WeakMap<Route, HTMLCanvasElement>()
+    const cache = new WeakMap<Route, ReturnType<typeof tile>>()
     return (route: Route) => {
       const cached = cache.get(route)
       if (cached) return cached

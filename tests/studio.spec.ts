@@ -68,6 +68,39 @@ test('the demo plays, seeks by figure and exports with no network uploads', asyn
   expect(requests).toEqual([])
 })
 
+test('intensity redraws a paused accent without moving the playhead or editing the sequence', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await expect(page.getByRole('button', { name: 'Export' })).toBeEnabled()
+  const slider = page.getByRole('slider', { name: 'Intensity' })
+  await expect(slider).toHaveValue('75')
+  const timeline = page.getByRole('slider', { name: 'Playhead' })
+  const box = (await timeline.boundingBox())!
+  await page.mouse.click(box.x + box.width * (6.51 / 18), box.y + 10)
+  const time = await timeline.getAttribute('aria-valuenow')
+  const cuts = () =>
+    page.locator('.strip div').evaluateAll((nodes) => nodes.map((el) => el.getAttribute('title')))
+  const sequence = await cuts()
+  const sky = () => page.locator('canvas').evaluate((c: HTMLCanvasElement) => c.toDataURL())
+  await slider.press('Home')
+  await expect(slider).toHaveValue('0')
+  const soft = await sky()
+  await slider.press('End')
+  await expect(slider).toHaveValue('100')
+  await expect.poll(async () => (await sky()) !== soft).toBe(true)
+  await slider.press('Home')
+  await expect.poll(async () => (await sky()) === soft).toBe(true)
+  await expect(timeline).toHaveAttribute('aria-valuenow', time!)
+  await expect(page.getByRole('button', { name: 'Auto', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  expect(await cuts()).toEqual(sequence)
+  await page.getByRole('button', { name: 'Reset' }).click()
+  await expect(slider).toHaveValue('75')
+})
+
 test('switch demo music without losing route choices or manual cuts', async ({ page }) => {
   await page.goto('/')
   const music = page.locator('.song + .fileinfo')

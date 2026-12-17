@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { analyze, sample } from '../src/music.ts'
 import { compose } from '../src/compose.ts'
 import { arrange, formation } from '../src/choreography.ts'
+import { frameScale, height, width } from '../src/scene.ts'
 import { routeAt, rotation, travelTime } from '../src/rotation.ts'
 import { startOf, type Cue } from '../src/timing.ts'
 
@@ -42,6 +43,50 @@ test('the same crescendo followed by different rests moves the release with the 
   }
 })
 
+test('a strong hit gathers, opens quickly and settles once without shifting the cut', () => {
+  const music = swellAndRelease(5.54)
+  const cues = compose(music, 10)
+  const at = startOf(
+    cues,
+    cues.findIndex((c) => c.figure === 'burst'),
+  )
+  const plan = arrange(cues, 16, music)
+  const impulse = (dt: number) => sample(music.punch, at + dt)
+  assert.ok(impulse(-0.07) < -0.99)
+  assert.ok(Math.abs(impulse(0)) < 1e-6)
+  assert.ok(impulse(0.07) > 0.99)
+  assert.equal(impulse(0.34), 0)
+  const radius = (t: number, intensity: number) =>
+    Math.max(...formation(plan, t, intensity).map((c) => Math.hypot(c.x, c.y)))
+  assert.ok(radius(at + 0.14, 0.75) > 1.25 * radius(at + 0.14, 0))
+  assert.ok(Math.abs(radius(at, 1) - radius(at - 0.00001, 1)) < 0.0001)
+  assert.deepEqual(formation(plan, at - 0.5, 1), formation(plan, at - 0.5, 0))
+  const after = formation(plan, at + 0.14, 0.75)
+  formation(plan, at - 0.07, 1)
+  assert.deepEqual(formation(plan, at + 0.14, 0.75), after)
+})
+
+test('the most expanded formations keep every route and label inside the frame', () => {
+  const music = swellAndRelease(5.54)
+  const peak = music.events.find((e) => e.kind === 'impact')!.time + 0.07
+  const half = width * 0.47
+  const scale = half * 1.027
+  for (const figure of ['star', 'wall', 'wings', 'spiral', 'clock'] as const) {
+    const plan = arrange([{ figure, seconds: 10 }], 16, music)
+    const cards = formation(plan, peak, 1)
+    for (const center of [height * 0.25, height * 0.73]) {
+      const fit = frameScale(cards, scale, half, center)
+      assert.ok(fit > 0.7 && fit <= 1)
+      for (const card of cards) {
+        const margin = 0.53 * half * card.scale * fit
+        assert.ok(Math.abs(card.x) * scale * fit + margin < width / 2)
+        const y = center + card.y * scale * fit
+        assert.ok(y > margin && y < height - margin)
+      }
+    }
+  }
+})
+
 test('steady sound and isolated clicks do not create a false climax or a build', () => {
   for (const wave of [
     () => 0,
@@ -52,6 +97,7 @@ test('steady sound and isolated clicks do not create a false climax or a build',
     assert.equal(compose(music, 10).length, 1)
     assert.ok(Math.max(...music.build) < 0.1)
     assert.ok(music.events.every((e) => e.kind !== 'impact'))
+    assert.ok(Math.max(...music.punch) < 0.5)
   }
   const jump = sound((t) => tone(t, 116) * (t < 4 ? 0.05 : 1))
   assert.ok(Math.max(...jump.build) < 0.1)
@@ -78,6 +124,14 @@ test('a repeated rapid pattern leaves breathing room and no artificial crescendo
   assert.ok(Math.max(...music.build) < 0.15)
   assert.ok(cues.every((c) => c.figure !== 'burst'))
   assert.ok(music.events.every((e, i, events) => i === 0 || e.time - events[i - 1].time >= 0.459))
+  const peaks: number[] = []
+  for (const [i, value] of music.punch.entries()) {
+    assert.ok(Math.abs(value) <= 1)
+    if (i > 0) assert.ok(Math.abs(value - music.punch[i - 1]) < 0.23)
+    if (value > 0 && value > music.punch[i - 1] && value > music.punch[i + 1]) peaks.push(i)
+  }
+  assert.ok(peaks.length >= 5)
+  assert.ok(peaks.every((peak, i) => i === 0 || peak - peaks[i - 1] >= 42))
 })
 
 test('sparse and crowded excerpts retain the exact duration within the editor limits', () => {

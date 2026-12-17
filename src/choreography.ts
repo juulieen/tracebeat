@@ -1,5 +1,5 @@
-import { sample, type Music } from './music.ts'
-import { locate, startOf, type Cue } from './timing.ts'
+import { peakDelay, sample, type Music } from './music.ts'
+import { locate, startOf, type Cue, type Figure } from './timing.ts'
 import { layout, positions, type Track } from './layout.ts'
 import { travelTime } from './rotation.ts'
 
@@ -63,11 +63,31 @@ export function arrange(cues: Cue[], count: number, music?: Music) {
   return { cues, shots, music }
 }
 
-export function formation(plan: ReturnType<typeof arrange>, time: number) {
+// Move the formation as a unit so the small outlines and distances stay
+// upright. Apply the same impulse to both ends of a transition.
+function accent(poses: ReturnType<typeof positions>, figure: Figure, punch: number) {
+  if (!punch) return poses
+  const spread = 1 + (punch < 0 ? 0.22 : 0.15) * punch
+  const turn = figure === 'spiral' || figure === 'star' ? 0.12 * punch : 0
+  const c = Math.cos(turn),
+    s = Math.sin(turn)
+  for (const pose of poses) {
+    const { x, y } = pose
+    pose.x = (x * c - y * s) * spread
+    pose.y = (x * s + y * c) * spread
+    if (figure === 'wings') pose.y -= 0.21 * abs(x) * punch
+    if (figure === 'wall' || figure === 'eye') pose.y += 0.09 * y * punch
+    pose.scale *= 1 + 0.15 * punch
+  }
+  return poses
+}
+
+export function formation(plan: ReturnType<typeof arrange>, time: number, intensity = 0) {
   const { cues, shots, music } = plan
   const { index, phase } = locate(cues, time)
   const current = cues[index]
   const next = cues[index + 1]
+  const punch = music ? sample(music.punch, time) * intensity : 0
   // Use the last part of each shot to travel. The next shot starts exactly
   // on its authored time, so seeking to any chapter shows the complete shape.
   const travel = travelTime(cues, index, music) / current.seconds
@@ -78,23 +98,26 @@ export function formation(plan: ReturnType<typeof arrange>, time: number) {
     // Meet the transition at rest without slowing the entire shot.
     const ramp = min(0.12, 0.09 / span)
     const t = easeEnds(progress, ramp)
-    const radius =
-      current.figure === 'burst' && index > 0
-        ? mix(0.58, 1, ease(0, min(span * 0.78, 0.32), time - start))
-        : 1
-    return positions(shots[index], t).map(({ x, y, scale, opacity }, id) => ({
-      id,
-      x: x * radius,
-      y: y * radius,
-      scale: scale * radius,
-      opacity,
-    }))
+    let radius = 1
+    if (current.figure === 'burst' && index > 0) {
+      const force = music ? max(0, sample(music.punch, start + peakDelay)) * intensity : 0
+      radius = mix(0.58, 1, ease(0, min(span * 0.78, 0.32 - 0.18 * force), time - start))
+    }
+    return accent(positions(shots[index], t), current.figure, punch).map(
+      ({ x, y, scale, opacity }, id) => ({
+        id,
+        x: x * radius,
+        y: y * radius,
+        scale: scale * radius,
+        opacity,
+      }),
+    )
   }
   const progress = (phase - 1 + travel) / travel
-  const destinations = positions(shots[index + 1], 0)
+  const destinations = accent(positions(shots[index + 1], 0), next.figure, punch)
   // Gather before the impact, then expand outwards starting on the sound.
   const radius = next.figure === 'burst' ? 0.58 : 1
-  return positions(shots[index], 1).map((from, id) => {
+  return accent(positions(shots[index], 1), current.figure, punch).map((from, id) => {
     const to = destinations[id]
     const offset = ((id * 73) % 197) / 197
     const delay = 0.17 * offset

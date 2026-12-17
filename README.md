@@ -14,8 +14,9 @@ An eye blinks above the mountains. On the next accent, it becomes a star. Look c
 2. **Pick a backdrop.** Drop a photo or video onto the second media tile. The editor center-crops it to 9:16. Adjust the height and size to fit the sky. Turn off Nightfall to preserve your original lighting.
 3. **Choose the soundtrack.** Switch between the two [demo tracks](#about-the-demo) below the music tile, or drop your own song onto the tile and set the start of your excerpt. The backdrop is muted. To use its audio, select the same video in Music if your browser can decode it. Short files loop.
 4. **Choose a mode.** **Auto** generates a new sequence for the selected excerpt. Try switching to Ridgeline and watch where the burst lands. **Sync cuts** keeps your figures and moves cuts to nearby accents. **Manual** keeps both figures and timings. You can try Auto and return to your manual edit.
-5. **Fine-tune by ear.** Scrub to a figure, change it in the dropdown, add one or choose Empty sky for a pause. Each of the 1–12 figures can last from 0.5 to 10 seconds. Press **M** or tap the diamond to move the nearest transition to the playhead. Only the two neighboring durations change. Editing a generated sequence switches to Manual.
-6. **Export.** Download a 1080 × 1920 video at 30 fps. Desktop Chrome is the tested MP4 path. The editor tries WebM if H.264 encoding is unavailable.
+5. **Adjust intensity.** Move **Intensity** during playback to change how far the routes spring out and how brightly they glow. Try 0% for the original, softer motion, 75% for the default or 100% for the strongest accents. Your figures, cuts and soundtrack stay in place.
+6. **Fine-tune by ear.** Scrub to a figure, change it in the dropdown, add one or choose Empty sky for a pause. Each of the 1–12 figures can last from 0.5 to 10 seconds. Press **M** or tap the diamond to move the nearest transition to the playhead. Only the two neighboring durations change. Editing a generated sequence switches to Manual.
+7. **Export.** Download a 1080 × 1920 video at 30 fps. Desktop Chrome is the tested MP4 path. The editor tries WebM if H.264 encoding is unavailable.
 
 Press **Space** to play or pause and **← / →** to step through figures. The interface supports English and French.
 
@@ -31,7 +32,7 @@ Tracebeat staggers the swaps during transitions and keeps some routes in place a
 
 **Plan the whole excerpt.** In Auto, the [planner](src/compose.ts) uses dynamic programming to choose the number and timing of figures. It rewards musical changes, leaves room for longer holds in calm sections and preserves the exact duration. A build can draw the routes into a spiral. A sustained return of the bass can trigger a radial burst. Auto uses at most one burst per edit. These are estimates based on the sound, so you can move a cut or replace any figure by hand.
 
-**Shape the movement.** The routes accelerate and draw closer during a build. Motion can stop in the middle of a rest. Strong attacks get a smooth pulse with a 130 ms rise and 330 ms decay. Pulses are spaced at least 420 ms apart to keep fast notes from shaking the formation. These responses continue with manual cuts.
+**Shape the movement.** The routes accelerate and draw closer during a build. Motion can stop in the middle of a rest. On strong accents the formation gathers briefly, moves fastest on the note and relaxes in a single motion. A wave of light runs from the center to the outer routes. A sustained bass return can drive the full gesture even when the attack is soft. The engine spaces these gestures at least 420 ms apart to keep fast notes from shaking the formation. These responses continue with manual cuts.
 
 **How the figures change.** Each [layout](src/layout.ts) adapts to your selection. Fewer routes leave room for larger outlines and labels. With one to three routes, the studio uses a close-up arrangement. Try 12–24 for more recognizable shapes. The [choreography](src/choreography.ts) keeps each route on a short path to its next position. Empty sky hides the entire group for a pause.
 

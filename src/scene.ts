@@ -10,6 +10,7 @@ export type Style = {
   color: string
   size: number
   height: number
+  intensity: number
   distance: boolean
   night: boolean
 }
@@ -17,7 +18,7 @@ export type Scene = {
   background: Backdrop
   timing: Timing
   style: Style
-  tiles: HTMLCanvasElement[]
+  tiles: ReturnType<typeof tile>[]
   plan: ReturnType<typeof arrange>
   slots: ReturnType<typeof rotation>
   music: Music
@@ -91,14 +92,14 @@ export function tile(route: Route, color: string, distance: boolean, resolution:
   ctx.shadowBlur = 6
   ctx.shadowOffsetY = 3
   const scale = distance ? 119 : 135
-  ctx.beginPath()
+  const outline = new Path2D()
   for (const path of route.paths) {
     path.forEach(([x, y], i) => {
-      if (i) ctx.lineTo(x * scale, y * scale)
-      else ctx.moveTo(x * scale, y * scale)
+      if (i) outline.lineTo(x * scale, y * scale)
+      else outline.moveTo(x * scale, y * scale)
     })
   }
-  ctx.stroke()
+  ctx.stroke(outline)
   if (distance) {
     ctx.fillStyle = '#fff'
     ctx.font = 'italic 700 34px "Barlow Condensed"'
@@ -106,7 +107,18 @@ export function tile(route: Route, color: string, distance: boolean, resolution:
     ctx.textBaseline = 'middle'
     ctx.fillText(route.km.toFixed(2) + ' km', 0, 74, 148)
   }
-  return canvas
+  // Only the route lights up. Cache its soft edge at low resolution so
+  // neither playback nor export has to blur every distance label per frame.
+  const glow = document.createElement('canvas')
+  glow.width = glow.height = 160
+  const light = glow.getContext('2d')!
+  light.translate(80, distance ? 59 : 80)
+  light.lineCap = light.lineJoin = 'round'
+  light.lineWidth = 11
+  light.shadowBlur = 14
+  light.shadowColor = light.strokeStyle = color
+  light.stroke(outline)
+  return { canvas, glow }
 }
 
 function backdrop(ctx: CanvasRenderingContext2D, scene: Scene, time: number) {
@@ -139,6 +151,27 @@ function timingIntro(timing: Timing, time: number, id: number) {
   return 0.22 + 0.78 * ease(delay - 0.3, delay + 0.5, time / Math.min(1.2, first.seconds * 0.55))
 }
 
+// A strong hit can push an otherwise fitted shot past the edge. Cap the
+// expansion for the group, leaving room for the widest tile and its label.
+export function frameScale(
+  cards: ReturnType<typeof formation>,
+  scale: number,
+  half: number,
+  centerY: number,
+) {
+  let fit = 1
+  for (const { x, y, scale: size } of cards) {
+    const margin = 0.53 * half * size
+    const room = y < 0 ? centerY : height - centerY
+    fit = Math.min(
+      fit,
+      (width / 2 - 12) / (Math.abs(x) * scale + margin),
+      (room - 12) / (Math.abs(y) * scale + margin),
+    )
+  }
+  return fit
+}
+
 export function paint(ctx: CanvasRenderingContext2D, scene: Scene, time: number) {
   const { tiles, plan, style, music } = scene
   ctx.save()
@@ -146,7 +179,8 @@ export function paint(ctx: CanvasRenderingContext2D, scene: Scene, time: number)
   backdrop(ctx, scene, time)
   const half = (width * style.size) / 200
   ctx.save()
-  ctx.translate(width / 2, (height * style.height) / 100)
+  const centerY = (height * style.height) / 100
+  ctx.translate(width / 2, centerY)
   const bass = sample(music.bass, time)
   const hit = sample(music.attack, time)
   const energy = sample(music.energy, time)
@@ -154,8 +188,12 @@ export function paint(ctx: CanvasRenderingContext2D, scene: Scene, time: number)
   const presence = ease(0.005, 0.25, energy)
   // Keep the entire shape on one smooth pulse. Only the tile sizes and
   // brightness carry the delayed wave, so adjacent rows stay aligned.
+  const intensity = style.intensity / 100
   const scale = half * (0.91 + 0.055 * energy + 0.022 * bass + 0.04 * hit - 0.09 * build)
-  for (const card of formation(plan, time)) {
+  const cards = formation(plan, time, intensity)
+  const fit = frameScale(cards, scale, half, centerY)
+  ctx.scale(fit, fit)
+  for (const card of cards) {
     if (card.opacity <= 0.001) continue
     const { index, dip } = routeAt(scene.slots, card.id, time)
     const tile = tiles[index]
@@ -170,7 +208,16 @@ export function paint(ctx: CanvasRenderingContext2D, scene: Scene, time: number)
     const reveal = timingIntro(scene.timing, time, card.id)
     ctx.globalAlpha =
       card.opacity * reveal * (0.5 + 0.5 * presence) * (0.91 + 0.09 * sparkle) * (1 - 0.45 * dip)
-    ctx.drawImage(tile, card.x * scale - side / 2, card.y * scale - side / 2, side, side)
+    const x = card.x * scale - side / 2
+    const y = card.y * scale - side / 2
+    ctx.drawImage(tile.canvas, x, y, side, side)
+    const flash = intensity * sample(music.punch, time + 0.055 - 0.09 * radius)
+    if (flash > 0) {
+      ctx.globalCompositeOperation = 'screen'
+      ctx.globalAlpha *= flash
+      ctx.drawImage(tile.glow, x, y, side, side)
+      ctx.globalCompositeOperation = 'source-over'
+    }
   }
   ctx.restore()
   if (scene.credit) {

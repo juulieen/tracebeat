@@ -378,6 +378,14 @@ small {
 .mode-description {
   display: block;
 }
+.intensity {
+  margin-top: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.intensity output {
+  text-align: right;
+  color: #ff956c;
+}
 .start input {
   width: 90px;
 }
