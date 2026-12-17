@@ -11,6 +11,7 @@ export type Music = {
   motion: Float64Array
 }
 const hz = 100
+const minStrength = 0.15
 const clamp = (x: number) => Math.min(1, Math.max(0, x))
 
 function normalize(data: Float32Array, quantile: number, floor: number) {
@@ -23,9 +24,32 @@ function normalize(data: Float32Array, quantile: number, floor: number) {
   for (let i = 0; i < data.length; i++) data[i] = clamp(data[i] / scale)
 }
 
-function release(data: Float32Array, seconds: number) {
+// Hold short peaks, then filter in both directions. The whole excerpt is
+// available up front, so smoothing adds no playback lag or state when seeking.
+function envelope(data: Float32Array, seconds: number) {
   const decay = Math.exp(-1 / (hz * seconds))
   for (let i = 1; i < data.length; i++) data[i] = Math.max(data[i], data[i - 1] * decay)
+  const blend = 1 - Math.exp(-1 / (hz * 0.065))
+  for (let i = 1; i < data.length; i++) data[i] = data[i - 1] + blend * (data[i] - data[i - 1])
+  for (let i = data.length - 2; i >= 0; i--) data[i] = data[i + 1] + blend * (data[i] - data[i + 1])
+}
+
+// Each selected accent crests on the note, with a shorter rise than fall.
+// Overlapping tails blend without clipping or restarting the whole shape.
+function pulses(accents: Accent[], frames: number) {
+  const attack = new Float32Array(frames)
+  const rise = Math.round(0.1 * hz)
+  const fall = Math.round(0.24 * hz)
+  for (const { time, strength } of accents) {
+    const peak = Math.round(time * hz)
+    const weight = clamp((strength - minStrength) / 0.5)
+    for (let i = Math.max(0, peak - rise); i <= Math.min(frames - 1, peak + fall); i++) {
+      const phase = (i - peak) / (i < peak ? rise : fall)
+      const pulse = weight * (0.5 + 0.5 * Math.cos(Math.PI * phase))
+      attack[i] += (1 - attack[i]) * pulse
+    }
+  }
+  return attack
 }
 
 // A centered Hann window every 10 ms. Combine channel powers, so a stereo
@@ -77,7 +101,6 @@ export function analyze(channels: Float32Array[], sampleRate: number): Music {
   normalize(light, 0.97, 0.001)
   normalize(flux, 0.997, 1)
   const candidates: Accent[] = []
-  const attack = new Float32Array(frames)
   for (let i = 1; i < frames - 1; i++) {
     if (flux[i] < 0.08 || flux[i] < flux[i - 1] || flux[i] <= flux[i + 1]) continue
     // Reward a change of dynamics or orchestration across the onset. A
@@ -94,25 +117,22 @@ export function analyze(channels: Float32Array[], sampleRate: number): Music {
     const impact = Math.max(0, (after - before) / 24)
     const weight =
       novelty * 0.65 + impact * 0.65 + 0.16 * Math.max(0, (bass[i + 2] ?? 0) - (bass[i - 4] ?? 0))
-    if (weight < 0.075) continue
-    const peak = Math.min(i + 1, frames - 1)
-    attack[peak] = clamp(weight * 1.6)
-    candidates.push({ time: peak / hz, strength: weight })
+    const time = (i + 1) / hz
+    if (weight >= minStrength && time >= 0.08) candidates.push({ time, strength: weight })
   }
   const accents: Accent[] = []
   for (const peak of candidates.sort((a, b) => b.strength - a.strength)) {
-    if (peak.strength < 0.15 || peak.time < 0.08) continue
     if (accents.every((other) => Math.abs(other.time - peak.time) > 0.16)) accents.push(peak)
   }
-  release(attack, 0.11)
-  release(bass, 0.14)
-  release(light, 0.085)
-  release(level, 0.09)
+  const attack = pulses(accents, frames)
+  envelope(bass, 0.14)
+  envelope(light, 0.085)
+  envelope(level, 0.09)
   // Integrate speed once. Playback, seeking and offline export then agree,
-  // even when a quiet passage nearly stops the movement.
+  // even when a quiet passage slows the movement.
   const motion = new Float64Array(frames + 1)
   for (let i = 0; i < frames; i++)
-    motion[i + 1] = motion[i] + 0.12 + 0.6 * level[i] + 0.9 * attack[i] + 0.34 * light[i]
+    motion[i + 1] = motion[i] + 0.28 + 0.48 * level[i] + 0.26 * attack[i] + 0.18 * light[i]
   return { accents: accents.sort((a, b) => a.time - b.time), bass, light, level, attack, motion }
 }
 

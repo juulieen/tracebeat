@@ -140,17 +140,17 @@ export function paint(ctx: CanvasRenderingContext2D, scene: Scene, time: number)
   const hit = sample(music.attack, time)
   const energy = sample(music.level, time)
   const presence = ease(0.01, 0.27, energy)
-  const spread = 0.92 + 0.05 * bass + 0.09 * hit
+  // Keep the entire shape on one smooth pulse. Only the tile sizes and
+  // brightness carry the delayed wave, so adjacent rows stay aligned.
+  const scale = half * (0.945 + 0.036 * bass + 0.045 * hit)
   for (const card of formation(timing.cues, cells, time, music)) {
     if (card.opacity <= 0.001) continue
     const tile = tiles[card.id % tiles.length]
-    // A treble accent travels outwards. Bass moves the entire formation.
     const radius = Math.hypot(card.x, card.y)
     const sparkle = sample(music.light, time - 0.104 * radius)
     const ripple = sample(music.attack, time - 0.13 * radius)
-    const side = card.scale * size * (0.92 + 0.11 * sparkle + 0.16 * ripple)
-    ctx.globalAlpha = card.opacity * (0.22 + 0.78 * presence) * (0.8 + 0.2 * sparkle)
-    const scale = half * (spread + 0.045 * ripple)
+    const side = card.scale * size * (0.96 + 0.07 * sparkle + 0.1 * ripple)
+    ctx.globalAlpha = card.opacity * (0.22 + 0.78 * presence) * (0.86 + 0.14 * sparkle)
     ctx.drawImage(tile, card.x * scale - side / 2, card.y * scale - side / 2, side, side)
   }
   ctx.restore()

@@ -101,6 +101,42 @@ test('transitions converge on the next pose with stable identities even when see
   }
 })
 
+test('moving details never switch an entire card on or off in one video frame', () => {
+  for (const columns of [13, 17, 21]) {
+    const cells = grid(columns)
+    for (const figure of ['eye', 'glass', 'clock'] as const) {
+      const cues = [{ figure, seconds: 1.3 }]
+      let previous = formation(cues, cells, 0)
+      for (let frame = 1; frame < 39; frame++) {
+        const cards = formation(cues, cells, frame / 30)
+        for (const card of cards) {
+          const before = previous[card.id]
+          assert.ok(Math.abs(card.opacity - before.opacity) < 0.5, figure)
+          assert.ok(Math.abs(card.scale - before.scale) < 0.25, figure)
+        }
+        previous = cards
+      }
+    }
+  }
+})
+
+test('the rotating spiral eases into and out of its transition', () => {
+  const cells = grid(17)
+  const cues: typeof defaults.cues = [
+    { figure: 'spiral', seconds: 2 },
+    { figure: 'spiral', seconds: 2 },
+  ]
+  for (const boundary of [1.36, 2]) {
+    const at = formation(cues, cells, boundary)
+    for (const dt of [-0.001, 0.001]) {
+      for (const card of formation(cues, cells, boundary + dt)) {
+        const other = at[card.id]
+        assert.ok(Math.hypot(card.x - other.x, card.y - other.y) < 0.0001)
+      }
+    }
+  }
+})
+
 test('demo uses 24 unique fictional silhouettes', () => {
   assert.equal(samples.length, 24)
   assert.equal(new Set(samples.map((r) => JSON.stringify(r.paths))).size, 24)
@@ -139,6 +175,30 @@ test('a change in note without a rise in amplitude can drive a cut', () => {
   )
   const { accents } = analyze([channel], rate)
   assert.ok(accents.some((a) => Math.abs(a.time - 1.7) < 0.03))
+})
+
+test('a rapid double hit gives one smooth pulse that peaks on the selected note', () => {
+  const rate = 48000
+  const channel = new Float32Array(2 * rate)
+  for (const onset of [0.5, 0.58, 1.3]) {
+    for (let i = 0; i < rate * 0.07; i++) {
+      const t = i / rate
+      const sound = 0.5 * Math.sin(2 * Math.PI * 90 * t) + 0.4 * Math.cos(2 * Math.PI * 3200 * t)
+      channel[Math.round(rate * onset) + i] = sound * Math.exp(-t / 0.02)
+    }
+  }
+  const { accents, attack, level, bass, light } = analyze([channel], rate)
+  assert.equal(accents.length, 2)
+  for (const { time } of accents) {
+    assert.ok(sample(attack, time) > 0.9)
+    for (let i = 1; i <= 20; i++) {
+      assert.ok(sample(attack, time + i / 100) <= sample(attack, time + (i - 1) / 100))
+    }
+  }
+  for (const curve of [attack, level, bass, light]) {
+    assert.ok(curve.every((v, i) => i === 0 || Math.abs(v - curve[i - 1]) < 0.17))
+    assert.ok(curve.every((v) => v >= 0 && v <= 1))
+  }
 })
 
 test('silence keeps authored cuts, manual marks only adjust their two neighboring shots', () => {

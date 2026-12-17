@@ -62,33 +62,30 @@ function pose(figure: Figure, c: Cell, t: number): Card {
       )
     }
     case 'eye': {
-      const blink = 1 - 0.96 * Math.exp(-(((t - 0.68) / 0.063) ** 2))
+      const blink = 1 - 0.96 * Math.exp(-(((t - 0.68) / 0.08) ** 2))
       const lid = 0.56 * (1 - x * x)
-      const pupil = hypot(x - 0.24 * sin(t * tau), y)
-      const visible = abs(ay - lid) < gap * 0.95 || (pupil < 0.35 && ay < lid)
-      if (!visible) return place(x, Math.sign(y) * lid * blink, 0.25, 0)
-      return place(x, y * blink, 0.98, 1 - (1 - blink) * min(1, ay * 1.7))
+      // Move the same cards across the eye instead of switching cells on and off.
+      const pupil = r < 0.35
+      if (!pupil && abs(ay - lid) >= gap * 0.95)
+        return place(x, Math.sign(y) * lid * blink, 0.25, 0)
+      const px = pupil ? x + 0.24 * sin(t * tau) : x
+      return place(px, y * blink, 0.98, 1 - (1 - blink) * min(1, ay * 1.7))
     }
     case 'glass': {
       const edge = ay * 0.84 + 0.066
-      const sand = y < 0 ? ay < 0.81 * (1 - t) : ay > 0.84 - 0.63 * t
       if (ax > edge + gap * 0.5) return away()
-      if (!sand && ax < edge - gap * 0.74 && ay < 0.76) return place(x, y + 0.22, 0.4, 0)
-      return place(x * (1 + 0.07 * sin(5 * y + t * tau)), y, 1)
+      const depth = y < 0 ? 0.81 * (1 - t) - ay : ay - (0.84 - 0.63 * t)
+      const frame = ax >= edge - gap * 0.74 || ay >= 0.76
+      const fill = frame ? 1 : ease(-gap * 0.5, gap * 0.5, depth)
+      return place(x * (1 + 0.07 * sin(5 * y + t * tau)), y, mix(0.5, 1, fill), fill)
     }
     case 'clock': {
-      const angle = Math.atan2(y, x) + Math.PI / 2
-      const hand = (a: number, length: number) =>
-        r <= length && cos(angle - a) > 0 && abs(r * sin(angle - a)) < gap * 0.62
       const face = max(ax, ay) ** 3.6 + min(ax, ay) ** 3.6
-      if (
-        (face > 0.32 && face < 0.82) ||
-        hand(t * tau * 1.2, 0.65) ||
-        hand(-1 + t * 0.48, 0.44) ||
-        r < gap * 0.55
-      ) {
-        return place(x, y, 1.03)
-      }
+      if ((face > 0.32 && face < 0.82) || r === 0) return place(x, y, 1.03)
+      // Assign two spokes once and rotate them continuously around the hub.
+      const hand = (angle: number) => place(r * sin(angle), -r * cos(angle), 1.03)
+      if (x === 0 && y < 0 && r <= 0.65) return hand(t * tau * 1.2)
+      if (y === 0 && x < 0 && r <= 0.44) return hand(-1 + t * 0.48)
       return place(x * 0.2, y * 0.2, 0.2, 0)
     }
     case 'spiral': {
@@ -136,9 +133,13 @@ export function formation(cues: Cue[], cells: Cell[], time: number, music?: Musi
   const travel = next ? min(0.42, 0.64 / current.seconds) : 0
   const start = startOf(cues, index)
   const span = current.seconds * (1 - travel)
-  const t =
-    phase >= 1 - travel ? 1 : music ? motionPhase(music, start, span, time) : phase / (1 - travel)
-  if (phase < 1 - travel || !next) return cells.map((cell) => pose(current.figure, cell, t))
+  if (phase < 1 - travel || !next) {
+    const progress = music ? motionPhase(music, start, span, time) : phase / (1 - travel)
+    // Meet the transition at rest without slowing the entire shot.
+    const ramp = min(0.12, 0.09 / span)
+    const t = easeEnds(progress, ramp)
+    return cells.map((cell) => pose(current.figure, cell, t))
+  }
   const progress = (phase - 1 + travel) / travel
   return cells.map((cell) => {
     const from = pose(current.figure, cell, 1)
@@ -154,6 +155,14 @@ export function formation(cues: Cue[], cells: Cell[], time: number, music?: Musi
       opacity: mix(from.opacity, to.opacity, k),
     }
   })
+}
+
+// Integrate a linear speed ramp at either end, with constant speed in between.
+function easeEnds(t: number, ramp: number) {
+  const edge = min(t, 1 - t)
+  const distance = edge < ramp ? (edge * edge) / (2 * ramp) : edge - ramp / 2
+  const phase = distance / (1 - ramp)
+  return t < 0.5 ? phase : 1 - phase
 }
 
 // Normalize the integral within each hold. A run of quick notes speeds up

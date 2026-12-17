@@ -23,7 +23,9 @@ Press **Space** to play or pause and **← / →** to step through figures. The 
 
 **When to change shape.** Every 10 ms, the [audio analyzer](src/music.ts) measures the spectrum of the selected excerpt using a windowed FFT. A new note can produce an attack even at constant volume. Peaks stand out more when they follow a rest or introduce a bass hit. Each transition can move to a prominent nearby peak, keeping the total duration fixed. If the detector finds nothing convincing, the original time stays in place.
 
-**How the shapes move.** Low frequencies expand the formation. High frequencies send a ripple across the routes. Quieter passages slow the movement and dim the lights. These responses continue with manual cuts. [Each card](src/choreography.ts) keeps its identity as it travels between positions, including through the final heart.
+**How the shapes move.** Each prominent accent gets a smooth pulse that rises for 100 ms, peaks on the note and settles over 240 ms. Tracebeat smooths the bass, treble and volume in both directions before playback. Bass gently expands the whole formation. A ripple changes the size and brightness of individual routes while their positions stay aligned. Quieter passages slow the movement and dim the lights. These responses continue with manual cuts.
+
+**How the figures change.** The same [cards](src/choreography.ts) follow the pupil across the eye and rotate with the hands of the clock. Rows in the hourglass fade as the sand level passes through them. Each figure eases to a stop before the cards travel to the next one.
 
 **Why preview and export agree.** The player follows Web Audio time. The encoder samples the same [scene](src/scene.ts) at each frame timestamp and uses [Mediabunny](https://github.com/Vanilagy/mediabunny) to mux the result. The [browser tests](tests/studio.spec.ts) seek through the demo, export it and [compare the distribution of orange pixels](tests/check-video.ts) in the decoded MP4 against the preview at all nine transitions.
 
