@@ -77,20 +77,13 @@ export async function seek(clip: HTMLVideoElement, time: number) {
   await ready
 }
 
-// Rasterize the original GPX only once per style. Every copy stays upright
-// and keeps its distance label as the constellation turns.
+// Cache the small cards. In the opening close-ups, draw the same vector
+// path at display resolution so a wider card still shows the bends.
 export function tile(route: Route, color: string, distance: boolean, resolution: number) {
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = resolution
   const ctx = canvas.getContext('2d')!
   ctx.scale(resolution / 160, resolution / 160)
-  ctx.translate(80, distance ? 59 : 80)
-  ctx.strokeStyle = color
-  ctx.lineWidth = 9
-  ctx.lineCap = ctx.lineJoin = 'round'
-  ctx.shadowColor = 'rgba(4,5,20,.62)'
-  ctx.shadowBlur = 6
-  ctx.shadowOffsetY = 3
   const scale = distance ? 119 : 135
   const outline = new Path2D()
   for (const path of route.paths) {
@@ -99,14 +92,25 @@ export function tile(route: Route, color: string, distance: boolean, resolution:
       else outline.moveTo(x * scale, y * scale)
     })
   }
-  ctx.stroke(outline)
-  if (distance) {
-    ctx.fillStyle = '#fff'
-    ctx.font = 'italic 700 34px "Barlow Condensed"'
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ctx.fillText(route.km.toFixed(2) + ' km', 0, 74, 148)
+  const label = distance ? route.km.toFixed(2) + ' km' : ''
+  function draw(ctx: CanvasRenderingContext2D, weight: number) {
+    ctx.translate(80, distance ? 59 : 80)
+    ctx.strokeStyle = color
+    ctx.lineWidth = 9 * weight
+    ctx.lineCap = ctx.lineJoin = 'round'
+    ctx.shadowColor = 'rgba(4,5,20,.62)'
+    ctx.shadowBlur = 6
+    ctx.shadowOffsetY = 3
+    ctx.stroke(outline)
+    if (label) {
+      ctx.fillStyle = '#fff'
+      ctx.font = 'italic 700 ' + 34 * Math.sqrt(weight) + 'px "Barlow Condensed"'
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.fillText(label, 0, 74, 148)
+    }
   }
+  draw(ctx, 1)
   // Only the route lights up. Cache its soft edge at low resolution so
   // neither playback nor export has to blur every distance label per frame.
   const glow = document.createElement('canvas')
@@ -118,7 +122,7 @@ export function tile(route: Route, color: string, distance: boolean, resolution:
   light.shadowBlur = 14
   light.shadowColor = light.strokeStyle = color
   light.stroke(outline)
-  return { canvas, glow }
+  return { canvas, glow, draw }
 }
 
 function backdrop(ctx: CanvasRenderingContext2D, scene: Scene, time: number) {
@@ -205,16 +209,23 @@ export function paint(ctx: CanvasRenderingContext2D, scene: Scene, time: number)
       half *
       (0.93 + 0.045 * sparkle + 0.085 * ripple - 0.07 * build) *
       (1 - 0.24 * dip)
-    const reveal = timingIntro(scene.timing, time, card.id)
+    const reveal = plan.progressive ? 1 : timingIntro(scene.timing, time, card.id)
     ctx.globalAlpha =
       card.opacity * reveal * (0.5 + 0.5 * presence) * (0.91 + 0.09 * sparkle) * (1 - 0.45 * dip)
     const x = card.x * scale - side / 2
     const y = card.y * scale - side / 2
-    ctx.drawImage(tile.canvas, x, y, side, side)
+    const weight = plan.progressive ? Math.min(1, 220 / side) : 1
+    if (weight < 1) {
+      ctx.save()
+      ctx.translate(x, y)
+      ctx.scale(side / 160, side / 160)
+      tile.draw(ctx, weight)
+      ctx.restore()
+    } else ctx.drawImage(tile.canvas, x, y, side, side)
     const flash = intensity * sample(music.punch, time + 0.055 - 0.09 * radius)
     if (flash > 0) {
       ctx.globalCompositeOperation = 'screen'
-      ctx.globalAlpha *= flash
+      ctx.globalAlpha *= flash * weight
       ctx.drawImage(tile.glow, x, y, side, side)
       ctx.globalCompositeOperation = 'source-over'
     }

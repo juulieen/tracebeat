@@ -88,13 +88,22 @@ function App() {
     return { start: edit.start, cues }
   }, [mode, music, edit, duration])
   const cues = timing.cues
-  const { order, count, cycling, poolSize } = selection
+  const { order, count, cycling, poolSize, progressive } = selection
   const total = cycling ? poolSize : count
-  const slots = useMemo(
-    () => rotation(cues, count, total, music ?? undefined),
-    [cues, count, total, music],
+  const plan = useMemo(
+    () => arrange(cues, count, music ?? undefined, progressive),
+    [cues, count, music, progressive],
   )
-  const plan = useMemo(() => arrange(cues, count, music ?? undefined), [cues, count, music])
+  const slots = useMemo(
+    () =>
+      rotation(
+        plan.cues,
+        plan.shots.map((shot) => shot.length),
+        total,
+        plan.music,
+      ),
+    [plan, total],
+  )
   const resolution = count <= 4 && total <= 32 ? 640 : count <= 32 ? 320 : 160
   // Reuse the same canvases while dragging the count slider.
   const rasterize = useMemo(() => {

@@ -448,6 +448,15 @@ small {
   opacity: 0.6;
   cursor: default;
 }
+.reveal-routes {
+  gap: 8px;
+}
+.reveal-routes span {
+  margin-left: auto;
+  color: #ff956c;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 .picker {
   color: var(--text);
   background: var(--panel);

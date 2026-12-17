@@ -25,12 +25,53 @@ function fit(tracks: Track[]) {
   })
 }
 
+// Most edits already have musical cuts to land on. A short list of figures
+// can still build up inside a long hold without editing the user's timeline.
+function revealSteps(cues: Cue[], limit: number, music?: Music) {
+  const steps = cues.slice()
+  let visible = steps.filter((cue) => cue.figure !== 'clear').length
+  if (visible < 4) {
+    while (visible && visible < min(6, limit)) {
+      let longest = -1
+      for (const [i, cue] of steps.entries()) {
+        if (cue.figure === 'clear' || (visible > 1 && cue.seconds < 2.4)) continue
+        if (longest < 0 || cue.seconds > steps[longest].seconds) longest = i
+      }
+      if (longest < 0) break
+      const { figure, seconds } = steps[longest]
+      const start = startOf(steps, longest)
+      const middle = start + seconds / 2
+      const hit = music?.events
+        .filter((e) => e.kind !== 'break' && abs(e.time - middle) < min(0.55, seconds * 0.18))
+        .sort((a, b) => b.score - a.score)[0]
+      const first = Math.round(((hit?.time ?? middle) - start) * 1000)
+      steps.splice(
+        longest,
+        1,
+        { figure, seconds: first / 1000 },
+        { figure, seconds: (Math.round(seconds * 1000) - first) / 1000 },
+      )
+      visible++
+    }
+  }
+  return steps
+}
+
 // Keep each route on a short path between figures. Swapping two destinations
 // when it reduces total squared distance also removes most crossing paths.
 // Do this only when the choreography or route count changes.
-export function arrange(cues: Cue[], count: number, music?: Music) {
+export function arrange(source: Cue[], count: number, music?: Music, progressive = false) {
+  const cues = progressive && count > 1 ? revealSteps(source, count, music) : source
+  const steps = cues.filter((cue) => cue.figure !== 'clear').length
+  let step = -1
   const shots: Track[][] = []
   for (const [i, { figure, seconds }] of cues.entries()) {
+    if (figure !== 'clear') step++
+    // Let the first few tracks linger, then add slightly larger groups.
+    const n =
+      progressive && steps > 1
+        ? 1 + Math.round((count - 1) * (max(0, step) / (steps - 1)) ** 1.25)
+        : count
     const start = startOf(cues, i)
     const span = seconds - travelTime(cues, i, music)
     // Keep a quick repeat from squeezing a whole blink or spin into half a
@@ -42,17 +83,19 @@ export function arrange(cues: Cue[], count: number, music?: Music) {
           (sample(music.motion, start + span) - sample(music.motion, start)) / 0.62,
         )
       : 1
-    const tracks = fit(layout(figure, count).map<Track>((track) => (t) => track(t * reach)))
+    const tracks = fit(layout(figure, n).map<Track>((track) => (t) => track(t * reach)))
     const previous = shots.at(-1)
     if (previous) {
       const from = positions(previous, 1)
       const to = positions(tracks, 0)
       for (let pass = 0; pass < 6; pass++) {
         let changed = false
-        for (let i = 0; i < count; i++)
-          for (let j = i + 1; j < count; j++) {
-            const dx = from[i].x - from[j].x
-            const dy = from[i].y - from[j].y
+        for (let i = 0; i < from.length; i++)
+          for (let j = i + 1; j < n; j++) {
+            // A free destination has no return journey. Compare the distance
+            // from the existing route to either side of the midpoint.
+            const dx = from[i].x - (from[j]?.x ?? (to[i].x + to[j].x) / 2)
+            const dy = from[i].y - (from[j]?.y ?? (to[i].y + to[j].y) / 2)
             if (dx * (to[i].x - to[j].x) + dy * (to[i].y - to[j].y) < -1e-8) {
               ;[to[i], to[j]] = [to[j], to[i]]
               ;[tracks[i], tracks[j]] = [tracks[j], tracks[i]]
@@ -64,7 +107,7 @@ export function arrange(cues: Cue[], count: number, music?: Music) {
     }
     shots.push(tracks)
   }
-  return { cues, shots, music }
+  return { cues, shots, music, progressive }
 }
 
 // Move the formation as a unit so the small outlines and distances stay
@@ -121,9 +164,22 @@ export function formation(plan: ReturnType<typeof arrange>, time: number, intens
   const destinations = accent(positions(shots[index + 1], 0), next.figure, punch)
   // Gather before the impact, then expand outwards starting on the sound.
   const radius = next.figure === 'burst' ? 0.58 : 1
-  return accent(positions(shots[index], 1), current.figure, punch).map((from, id) => {
-    const to = destinations[id]
+  const sources = accent(positions(shots[index], 1), current.figure, punch)
+  return destinations.map((to, id) => {
     const offset = ((id * 73) % 197) / 197
+    if (id >= sources.length) {
+      // Join from just inside the new figure, fully visible on the accent.
+      const enter = ease(0.22 + 0.25 * offset, 1, progress)
+      const distance = radius * mix(0.72, 1, enter)
+      return {
+        id,
+        x: to.x * distance,
+        y: to.y * distance,
+        scale: to.scale * radius * mix(0.42, 1, enter),
+        opacity: to.opacity * enter,
+      }
+    }
+    const from = sources[id]
     const delay = 0.17 * offset
     const k = ease(delay, delay + 0.83, progress)
     const arc = 0.16 * sin(Math.PI * k) * (offset - 0.5)

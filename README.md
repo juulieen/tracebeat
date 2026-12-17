@@ -20,9 +20,15 @@ Three bass hits draw a star, a grid and a spiral above the mountains. Four secon
 
 Press **Space** to play or pause and **← / →** to step through figures. The interface supports English and French.
 
+### Start with one route
+
+Turn on **Gradual reveal** in **Routes** and set **Up to** to the final number of routes. The first route fills the sky. More routes join as each new figure lands. With **Cairn** and a limit of 16, the eight figures show 1, 2, 4, 6, 8, 11, 13 and 16 routes. Long single figures can build up in stages while keeping the original timeline. **Empty sky** pauses the reveal.
+
+Leave **Cycle through routes** off to keep each route as the group grows. Turn it on to show a larger collection, for example 117 runs with at most 16 on screen. Both options are independent of Auto, Sync cuts and Manual.
+
 ### Show a whole season of runs
 
-Turn on **Cycle through routes** to include the full collection. Use **Choose** to narrow it down, then set **On screen** to the number you want to see at once. For example, with 100 runs and 16 spots, the first figure shows 16 runs and the next transitions introduce the remaining 84. Each distance changes with its route.
+With **Gradual reveal** off, turn on **Cycle through routes** to include the full collection at a constant count. Use **Choose** to narrow it down, then set **On screen** to the number you want to see at once. For example, with 100 runs and 16 spots, the first figure shows 16 runs and the next transitions introduce the remaining 84. Each distance changes with its route.
 
 Tracebeat staggers the swaps during transitions and keeps some routes in place across figures. If the edit has too few figures, it also swaps routes during the longest shots. Give large collections enough time to read each run. Switch cycling off to keep the same set throughout.
 

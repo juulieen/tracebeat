@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { arrange, formation } from '../src/choreography.ts'
 import { rotation, routeAt, travelTime } from '../src/rotation.ts'
 import { defaults, startOf, type Cue } from '../src/timing.ts'
 
@@ -62,4 +63,85 @@ test('short selections can rotate within a single pose and skip empty sky', () =
   assert.equal(shown.size, 9)
   assert.ok(slots.flat().every(({ time }) => time > 2 && time < 6))
   assert.deepEqual(rotation(cues.slice(0, 1), 2, 9), [[], []])
+})
+
+test('gradual reveal keeps the opening solo and visits 117 routes in 16 growing slots', () => {
+  const starts = [0, 1.89, 3.89, 5.89, 9.89, 11.89, 13.89, 15.89, 18]
+  const cues = (
+    ['drift', 'star', 'wall', 'spiral', 'burst', 'clock', 'wings', 'heart'] as const
+  ).map((figure, i) => ({ figure, seconds: starts[i + 1] - starts[i] }))
+  const plan = arrange(cues, 16, undefined, true)
+  const counts = plan.shots.map((shot) => shot.length)
+  assert.deepEqual(counts, [1, 2, 4, 6, 8, 11, 13, 16])
+  const slots = rotation(plan.cues, counts, 117)
+  const frames = Array(117).fill(0)
+  const shown = (t: number) =>
+    formation(plan, t)
+      .filter((card) => card.opacity > 0.5)
+      .map(({ id }) => routeAt(slots, id, t).index)
+  assert.deepEqual(shown(0), [0])
+  assert.deepEqual(shown(1.89), [0, 1])
+  let previous = 0
+  for (let i = 0; i < 18 * 30; i++) {
+    const current = shown(i / 30)
+    assert.ok(current.length >= previous && current.length <= 16)
+    assert.equal(new Set(current).size, current.length)
+    for (const id of current) frames[id]++
+    previous = current.length
+  }
+  assert.equal(previous, 16)
+  assert.ok(Math.min(...frames) >= 15)
+  const middle = shown(8.25)
+  shown(17.99)
+  assert.deepEqual(shown(8.25), middle)
+  assert.deepEqual(shown(0), [0])
+})
+
+test('gradual reveal keeps existing routes, fades new ones in and lands exactly on each cut', () => {
+  const plan = arrange(defaults.cues, 12, undefined, true)
+  const slots = rotation(
+    plan.cues,
+    plan.shots.map((s) => s.length),
+    12,
+  )
+  assert.ok(slots.every((slot) => slot.length === 0))
+  for (let i = 1; i < plan.cues.length; i++) {
+    const start = startOf(plan.cues, i)
+    const previous = formation(plan, start - 0.000001)
+    const pose = formation(plan, start)
+    const during = formation(plan, start - 0.3 * travelTime(plan.cues, i - 1))
+    for (const card of pose) {
+      const last = previous[card.id]
+      assert.ok(Math.hypot(last.x - card.x, last.y - card.y) < 0.0001)
+      assert.ok(Math.abs(last.opacity - card.opacity) < 0.0001)
+      assert.ok(Math.abs(last.scale - card.scale) < 0.0001)
+      if (card.id >= plan.shots[i - 1].length) {
+        const entrance = during[card.id]
+        assert.ok(entrance.opacity > 0 && entrance.opacity < 1)
+      }
+    }
+  }
+})
+
+test('a single figure can build up between empty skies without changing the edit', () => {
+  const cues: Cue[] = [
+    { figure: 'clear', seconds: 1 },
+    { figure: 'wall', seconds: 6 },
+    { figure: 'clear', seconds: 1 },
+  ]
+  const original = structuredClone(cues)
+  const plan = arrange(cues, 7, undefined, true)
+  const active = (time: number) => formation(plan, time).filter((card) => card.opacity > 0.5).length
+  assert.deepEqual(cues, original)
+  assert.equal(startOf(plan.cues, plan.cues.length), 8)
+  assert.equal(active(0), 0)
+  assert.equal(active(1), 1)
+  assert.ok(active(4) > 1 && active(4) < 7)
+  assert.equal(active(6), 7)
+  assert.equal(active(7.5), 0)
+  const single = arrange(cues, 1, undefined, true)
+  assert.deepEqual(single.cues, cues)
+  assert.equal(formation(single, 3).length, 1)
+  const empty = arrange([cues[0]], 16, undefined, true)
+  assert.ok(formation(empty, 0.5).every((card) => card.opacity === 0))
 })

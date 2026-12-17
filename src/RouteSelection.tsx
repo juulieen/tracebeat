@@ -8,6 +8,7 @@ export function initialSelection(routes: Route[]) {
     routes,
     order: routes,
     count: Math.min(16, routes.length),
+    progressive: false,
     cycling: false,
     fromStrava: false,
     poolSize: routes.length,
@@ -23,19 +24,23 @@ type Props = {
 }
 
 export function RouteSelection({ fr, selection, setSelection, stop }: Props) {
-  const { routes, order, count, cycling, poolSize } = selection
+  const { routes, order, count, cycling, poolSize, progressive } = selection
   const limit = cycling ? poolSize : routes.length
   const dialog = useRef<HTMLDialogElement>(null)
   const [picked, setPicked] = useState<Route[] | null>(null)
   const [draft, setDraft] = useState<string | null>(null)
   const title = fr ? 'Choisir les tracés' : 'Choose routes'
-  const label = cycling
+  const [caption, label] = progressive
     ? fr
-      ? 'Nombre de tracés à l’écran'
-      : 'Route count on screen'
-    : fr
-      ? 'Nombre de tracés'
-      : 'Route count'
+      ? ['Jusqu’à', 'Nombre maximal de tracés à l’écran']
+      : ['Up to', 'Maximum route count on screen']
+    : cycling
+      ? fr
+        ? ['À l’écran', 'Nombre de tracés à l’écran']
+        : ['On screen', 'Route count on screen']
+      : fr
+        ? ['Nombre', 'Nombre de tracés']
+        : ['Count', 'Route count']
   function resize(value: number) {
     setSelection({ ...selection, count: value, poolSize: Math.max(poolSize, value) })
   }
@@ -61,9 +66,7 @@ export function RouteSelection({ fr, selection, setSelection, stop }: Props) {
         </button>
       </div>
       <div className="row slider route-count">
-        <label htmlFor="route-count">
-          {cycling ? (fr ? 'À l’écran' : 'On screen') : fr ? 'Nombre' : 'Count'}
-        </label>
+        <label htmlFor="route-count">{caption}</label>
         <input
           id="route-count"
           type="range"
@@ -101,6 +104,17 @@ export function RouteSelection({ fr, selection, setSelection, stop }: Props) {
           <span>/ {limit}</span>
         </div>
       </div>
+      <label className="row reveal-routes">
+        {fr ? 'Apparition progressive' : 'Gradual reveal'}
+        {progressive && count > 1 && <span aria-hidden="true">1 → {count}</span>}
+        <input
+          type="checkbox"
+          role="switch"
+          checked={progressive}
+          disabled={count < 2 && !progressive}
+          onChange={(e) => setSelection({ ...selection, progressive: e.target.checked })}
+        />
+      </label>
       <label className="row">
         {fr ? 'Faire défiler les tracés' : 'Cycle through routes'}
         <input

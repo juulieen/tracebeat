@@ -20,37 +20,47 @@ export function travelTime(cues: Cue[], index: number, music?: Music) {
 
 // Schedule one pass through the pool. Replacing the oldest slot first keeps
 // every route on screen until at least one full pose has been shown.
-export function rotation(cues: Cue[], visible: number, total: number, music?: Music) {
-  const slots = Array.from({ length: visible }, (): Change[] => [])
-  const extra = total - visible
+export function rotation(cues: Cue[], visible: number | number[], total: number, music?: Music) {
+  const counts = typeof visible === 'number' ? cues.map(() => visible) : visible
+  const limit = Math.max(...counts)
+  const slots = Array.from({ length: limit }, (): Change[] => [])
+  const extra = total - limit
   if (extra <= 0) return slots
 
   const holds = cues.flatMap((cue, i) => {
-    if (cue.figure === 'clear') return []
+    const count = counts[i]
+    // Keep the opening solo in place as the second route joins it.
+    if (cue.figure === 'clear' || (limit > 1 && count === 1)) return []
     const start = startOf(cues, i)
-    return [{ start, end: start + cue.seconds - travelTime(cues, i, music) }]
+    return [{ start, end: start + cue.seconds - travelTime(cues, i, music), count }]
   })
   if (!holds.length) return slots
 
   // With very few figures or slots, subdivide the longest holds as needed.
   // Empty sky never consumes a group of routes.
-  while (holds.length * visible < total) {
+  // Only slots already on screen before a transition can be replaced.
+  let capacity = holds.slice(0, -1).reduce((sum, hold) => sum + hold.count, 0)
+  while (capacity < extra) {
     const longest = holds.reduce((a, b) => (a.end - a.start >= b.end - b.start ? a : b))
     const middle = (longest.start + longest.end) / 2
     holds.splice(
       holds.indexOf(longest),
       1,
-      { start: longest.start, end: middle },
-      { start: middle, end: longest.end },
+      { ...longest, end: middle },
+      { ...longest, start: middle },
     )
+    capacity += longest.count
   }
 
+  const oldest = Array.from({ length: holds[0].count }, (_, id) => id)
+  let available = 0
   let replaced = 0
   for (let i = 1; i < holds.length; i++) {
-    const stop = Math.round((extra * i) / (holds.length - 1))
-    const batch = stop - replaced
     const before = holds[i - 1],
       after = holds[i]
+    available += before.count
+    const stop = Math.round((extra * available) / capacity)
+    const batch = stop - replaced
     const center = (before.end + after.start) / 2
     const spread = Math.min(
       0.34,
@@ -60,9 +70,12 @@ export function rotation(cues: Cue[], visible: number, total: number, music?: Mu
     )
     for (let j = 0; j < batch; j++) {
       const time = center + spread * ((j + 0.5) / batch - 0.5)
-      slots[replaced % visible].push({ time, route: visible + replaced })
+      const id = oldest.shift()!
+      slots[id].push({ time, route: limit + replaced })
+      oldest.push(id)
       replaced++
     }
+    for (let id = before.count; id < after.count; id++) oldest.push(id)
   }
   return slots
 }

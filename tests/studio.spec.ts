@@ -18,6 +18,65 @@ test('the alternate score keeps its repeated figures and its music credit on exp
   await checkDemo(page, 'Monkeys Spinning Monkeys')
 })
 
+async function skyMask(page: Page) {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
+  )
+  return page.locator('canvas').evaluate((c: HTMLCanvasElement) => {
+    const pixels = c.getContext('2d')!.getImageData(0, 0, 720, 720).data
+    const bins = Array(144).fill(0)
+    for (let j = 0; j < 720 * 720; j++) {
+      if (pixels[4 * j] > pixels[4 * j + 2] + 45 && pixels[4 * j] > 95)
+        bins[Math.floor(j / 43200) * 12 + Math.floor((j % 720) / 60)]++
+    }
+    return bins
+  })
+}
+
+test('gradual reveal starts with one route and matches the exported video at each cut', async ({
+  page,
+}) => {
+  await page.goto('/')
+  const toggle = page.getByRole('switch', { name: 'Gradual reveal' })
+  const cycle = page.getByRole('switch', { name: 'Cycle through routes' })
+  const playhead = page.getByRole('slider', { name: 'Playhead' })
+  await expect(toggle).not.toBeChecked()
+  await expect(page.getByRole('button', { name: 'Export' })).toBeEnabled()
+  const original = await skyMask(page)
+  await toggle.check()
+  const solo = await skyMask(page)
+  expect(solo).not.toEqual(original)
+  await expect(cycle).not.toBeChecked()
+  const limit = page.getByRole('spinbutton', { name: 'Maximum route count on screen' })
+  await limit.fill('8')
+  await limit.press('Enter')
+  await expect(page.locator('.reveal-routes')).toContainText('1 → 8')
+  expect(await skyMask(page)).toEqual(solo)
+  await limit.fill('16')
+  await limit.press('Enter')
+  await cycle.check()
+  const snapshots = []
+  for (const time of cairnStarts) {
+    if (time) await playhead.press('ArrowRight')
+    const actual = Number(await playhead.getAttribute('aria-valuenow'))
+    expect(Math.abs(actual - time)).toBeLessThan(0.035)
+    snapshots.push({ time: actual, mask: await skyMask(page) })
+  }
+  await playhead.press('Home')
+  expect(await skyMask(page)).toEqual(solo)
+  const result = page.waitForEvent('download', { timeout: 155000 })
+  await page.getByRole('button', { name: 'Export' }).click()
+  const path = 'renders/progressive.mp4'
+  await (await result).saveAs(path)
+  checkVideo(path, snapshots, false)
+  await toggle.uncheck()
+  expect(await skyMask(page)).toEqual(original)
+  await expect(cycle).toBeChecked()
+})
+
 async function checkDemo(page: Page, track: 'Cairn' | 'Monkeys Spinning Monkeys') {
   const classic = track === 'Monkeys Spinning Monkeys'
   const starts = classic ? monkeysStarts : cairnStarts
@@ -64,21 +123,7 @@ async function checkDemo(page: Page, track: 'Cairn' | 'Monkeys Spinning Monkeys'
       await page.getByRole('slider', { name: 'Playhead' }).getAttribute('aria-valuenow'),
     )
     expect(Math.abs(time - starts[i])).toBeLessThan(0.035)
-    await page.evaluate(
-      () =>
-        new Promise<void>((resolve) =>
-          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-        ),
-    )
-    const mask = await page.locator('canvas').evaluate((c: HTMLCanvasElement) => {
-      const pixels = c.getContext('2d')!.getImageData(0, 0, 720, 720).data
-      const bins = Array(144).fill(0)
-      for (let j = 0; j < 720 * 720; j++) {
-        if (pixels[4 * j] > pixels[4 * j + 2] + 45 && pixels[4 * j] > 95)
-          bins[Math.floor(j / 43200) * 12 + Math.floor((j % 720) / 60)]++
-      }
-      return bins
-    })
+    const mask = await skyMask(page)
     snapshots.push({ time, mask })
   }
   if (!classic) {
