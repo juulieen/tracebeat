@@ -224,10 +224,10 @@ test('the same timestamp gives the same positions after a backward seek', () => 
     ],
     48000,
   )
-  const plan = arrange(defaults.cues, 13)
-  const frame = (time: number) => formation(plan, time, music)
+  const plan = arrange(defaults.cues, 13, music)
+  const frame = (time: number) => formation(plan, time)
   const first = frame(0.6)
   frame(1.7)
   assert.deepEqual(first, frame(0.6))
-  assert.notDeepEqual(first, formation(plan, 0.6))
+  assert.notDeepEqual(first, formation(arrange(defaults.cues, 13), 0.6))
 })

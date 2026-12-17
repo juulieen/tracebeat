@@ -182,12 +182,13 @@ export function Timeline({
         </div>
         <div className="wave">
           {audio && <Wave audio={audio} />}
-          {music?.accents.map((a) => (
+          {music?.events.map((a) => (
             <i
               key={a.time}
+              className={a.kind}
               style={{
                 left: (100 * a.time) / duration + '%',
-                height: Math.min(96, 18 + a.strength * 70) + '%',
+                height: Math.min(100, 10 + a.score * 55) + '%',
               }}
             />
           ))}

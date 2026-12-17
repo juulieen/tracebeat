@@ -2,7 +2,7 @@
 
 **Turn your runs into a light show in the sky.**
 
-An eye blinks above the mountains. It turns into an hourglass, then a clock. Look closer and every little orange light is a GPS route. Tracebeat choreographs them to your music and exports a vertical video, entirely in your browser.
+An eye blinks above the mountains. On the next accent, it becomes a star. Look closer and every little orange light is a GPS route. Tracebeat listens to your music, choreographs the routes and exports a vertical video, entirely in your browser.
 
 **[Open the studio ↗](https://juulieen.github.io/tracebeat/)**  ·  [Watch the 18-second demo with sound](https://juulieen.github.io/tracebeat/tracebeat.mp4)  ·  [How the music drives the animation](#how-the-music-drives-the-animation)  ·  [Run locally](#run-locally)
 
@@ -13,8 +13,8 @@ An eye blinks above the mountains. It turns into an hourglass, then a clock. Loo
 1. **Choose your routes.** Import GPX files or try the 24 fictional demo routes. Tracebeat starts with up to 16. In **Routes**, drag **Count** or type a number. Use **Choose** to pick individual routes by their outline and distance.
 2. **Pick a backdrop.** Drop a photo or video onto the second media tile. The editor center-crops it to 9:16. Adjust the height and size to fit the sky. Turn off Nightfall to preserve your original lighting.
 3. **Choose the soundtrack.** Switch between the two [demo tracks](#about-the-demo) below the music tile, or drop your own song onto the tile and set the start of your excerpt. The backdrop is muted. To use its audio, select the same video in Music if your browser can decode it. Short files loop.
-4. **Edit the choreography.** Scrub the timeline to select a figure. Change it in the dropdown, add another, or choose Empty sky for a pause. Each of the 1–12 figures can last from 0.5 to 10 seconds.
-5. **Fine-tune by ear.** Press **M** or tap the diamond to move the nearest transition to the playhead. Only the two neighboring durations change. Manual timing edits lock the cuts. Switch **Sync cuts to music** back on to find nearby accents again.
+4. **Choose a mode.** **Auto** generates a new sequence for the selected excerpt. Try switching to Ridgeline and watch where the burst lands. **Sync cuts** keeps your figures and moves cuts to nearby accents. **Manual** keeps both figures and timings. You can try Auto and return to your manual edit.
+5. **Fine-tune by ear.** Scrub to a figure, change it in the dropdown, add one or choose Empty sky for a pause. Each of the 1–12 figures can last from 0.5 to 10 seconds. Press **M** or tap the diamond to move the nearest transition to the playhead. Only the two neighboring durations change. Editing a generated sequence switches to Manual.
 6. **Export.** Download a 1080 × 1920 video at 30 fps. Desktop Chrome is the tested MP4 path. The editor tries WebM if H.264 encoding is unavailable.
 
 Press **Space** to play or pause and **← / →** to step through figures. The interface supports English and French.
@@ -27,13 +27,15 @@ Tracebeat staggers the swaps during transitions and keeps some routes in place a
 
 ## How the music drives the animation
 
-**When to change shape.** Every 10 ms, the [audio analyzer](src/music.ts) measures the spectrum of the selected excerpt using a windowed FFT. A new note can produce an attack even at constant volume. Peaks stand out more when they follow a rest or introduce a bass hit. Each transition can move to a prominent nearby peak, keeping the total duration fixed. If the detector finds nothing convincing, the original time stays in place.
+**Listen at two time scales.** Every 10 ms the [audio analyzer](src/music.ts) measures the spectrum with a windowed FFT. Short attacks drive individual pulses. The [structure detector](src/structure.ts) compares volume, bass and eight frequency bands over longer windows to find changes of texture, sustained rises and returns from a rest. The taller marks on the waveform show stronger candidates for a transition.
 
-**How the shapes move.** Each prominent accent gets a smooth pulse that rises for 100 ms, peaks on the note and settles over 240 ms. Tracebeat smooths the bass, treble and volume in both directions before playback. Bass gently expands the whole formation. A ripple changes the size and brightness of individual routes while their positions stay aligned. Quieter passages slow the movement and dim the lights. These responses continue with manual cuts.
+**Plan the whole excerpt.** In Auto, the [planner](src/compose.ts) uses dynamic programming to choose the number and timing of figures. It rewards musical changes, leaves room for longer holds in calm sections and preserves the exact duration. A build can draw the routes into a spiral. A sustained return of the bass can trigger a radial burst. Auto uses at most one burst per edit. These are estimates based on the sound, so you can move a cut or replace any figure by hand.
+
+**Shape the movement.** The routes accelerate and draw closer during a build. Motion can stop in the middle of a rest. Strong attacks get a smooth pulse with a 130 ms rise and 330 ms decay. Pulses are spaced at least 420 ms apart to keep fast notes from shaking the formation. These responses continue with manual cuts.
 
 **How the figures change.** Each [layout](src/layout.ts) adapts to your selection. Fewer routes leave room for larger outlines and labels. With one to three routes, the studio uses a close-up arrangement. Try 12–24 for more recognizable shapes. The [choreography](src/choreography.ts) keeps each route on a short path to its next position. Empty sky hides the entire group for a pause.
 
-**Why preview and export agree.** The player follows Web Audio time. The encoder samples the same [scene](src/scene.ts) at each frame timestamp and uses [Mediabunny](https://github.com/Vanilagy/mediabunny) to mux the result. The [browser tests](tests/studio.spec.ts) seek through the demo, export it and [compare the distribution of orange pixels](tests/check-video.ts) in the decoded MP4 against the preview at all nine transitions.
+**Why preview and export agree.** The player follows Web Audio time. The encoder samples the same [scene](src/scene.ts) at each frame timestamp and uses [Mediabunny](https://github.com/Vanilagy/mediabunny) to mux the result. The [browser tests](tests/studio.spec.ts) seek through the demo, export it and [compare the distribution of orange pixels](tests/check-video.ts) in the decoded MP4 against the preview at every transition.
 
 ## GPS and privacy
 

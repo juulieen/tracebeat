@@ -3,7 +3,17 @@ import { createRoot } from 'react-dom/client'
 import { ArrowUpRight, Download, Languages, LoaderCircle, RectangleVertical, X } from 'lucide-react'
 import { samples } from './demo.ts'
 import { parseGpx, type Route } from './routes.ts'
-import { defaults, excerpt, figures, locate, mark, startOf, type Timing } from './timing.ts'
+import {
+  defaults,
+  excerpt,
+  figures,
+  locate,
+  mark,
+  startOf,
+  type Timing,
+  type Mode,
+} from './timing.ts'
+import { compose } from './compose.ts'
 import { arrange } from './choreography.ts'
 import { rotation } from './rotation.ts'
 import { initialSelection } from './RouteSelection.tsx'
@@ -41,7 +51,7 @@ function App() {
   const [image, setImage] = useState<Backdrop | null>(null)
   const [song, setSong] = useState<Song | null>(null)
   const [edit, setTiming] = useState<Timing>(defaults)
-  const [auto, setAuto] = useState(true)
+  const [mode, setMode] = useState<Mode>('adaptive')
   const [style, setStyle] = useState<Style>(visual)
   const [expanded, setExpanded] = useState(false)
   const [notice, setNotice] = useState('')
@@ -63,15 +73,19 @@ function App() {
         : null,
     [audio],
   )
-  const timing = useMemo(
-    () => (auto && music ? { ...edit, cues: align(edit.cues, music.accents) } : edit),
-    [auto, edit, music],
-  )
+  const timing = useMemo(() => {
+    if (!music || mode === 'manual') return edit
+    const cues = mode === 'adaptive' ? compose(music, duration) : align(edit.cues, music.accents)
+    return { start: edit.start, cues }
+  }, [mode, music, edit, duration])
   const cues = timing.cues
   const { order, count, cycling, poolSize } = selection
   const total = cycling ? poolSize : count
-  const slots = useMemo(() => rotation(cues, count, total), [cues, count, total])
-  const plan = useMemo(() => arrange(cues, count), [cues, count])
+  const slots = useMemo(
+    () => rotation(cues, count, total, music ?? undefined),
+    [cues, count, total, music],
+  )
+  const plan = useMemo(() => arrange(cues, count, music ?? undefined), [cues, count, music])
   const resolution = count <= 4 && total <= 32 ? 640 : count <= 32 ? 320 : 160
   // Reuse the same canvases while dragging the count slider.
   const rasterize = useMemo(() => {
@@ -157,7 +171,7 @@ function App() {
       setSong(soundtrack)
       setSelection(initialSelection(samples))
       setTiming(defaults)
-      setAuto(true)
+      setMode('adaptive')
       setStyle(visual)
     } catch {
       setNotice(
@@ -170,20 +184,25 @@ function App() {
     }
   }
   function retime(t: Timing, selected = index) {
+    if (t.cues === cues && t.start === timing.start) return
     player.stop()
     player.jump(
       t.start !== timing.start ? 0 : startOf(t.cues, selected),
       startOf(t.cues, t.cues.length),
     )
-    const resized =
-      t.cues.length !== cues.length || t.cues.some((cue, i) => cue.seconds !== cues[i].seconds)
-    if (resized) setAuto(false)
-    // Keep unsnapped durations when replacing just a figure or trimming a song.
-    setTiming(
-      resized
-        ? t
-        : { ...t, cues: t.cues.map((cue, i) => ({ ...cue, seconds: edit.cues[i].seconds })) },
-    )
+    if (t.start !== timing.start) {
+      setTiming({ ...edit, start: t.start })
+    } else if (
+      mode === 'sync' &&
+      t.cues.length === cues.length &&
+      t.cues.every((c, i) => c.seconds === cues[i].seconds)
+    ) {
+      // Changing only a figure must not snap already snapped cuts again.
+      setTiming({ ...edit, cues: edit.cues.map((c, i) => ({ ...c, figure: t.cues[i].figure })) })
+    } else {
+      setTiming(t)
+      setMode('manual')
+    }
     setNotice('')
   }
   function markHere() {
@@ -197,12 +216,21 @@ function App() {
       return
     }
     setTiming({ ...timing, cues: marked })
-    setAuto(false)
+    setMode('manual')
     setNotice('')
   }
-  function toggleAuto() {
-    if (auto) setTiming(timing)
-    setAuto(!auto)
+  function changeMode(next: Mode) {
+    if (next === mode) return
+    player.stop()
+    // The first manual edit starts from the generated sequence. Later trips
+    // to Auto can audition a new score without losing the hand-edited one.
+    if (
+      (mode === 'adaptive' && edit.cues === defaults.cues) ||
+      (mode === 'sync' && next === 'manual')
+    )
+      setTiming(timing)
+    setMode(next)
+    setNotice('')
   }
   async function switchSong(track: Soundtrack) {
     rewind()
@@ -271,7 +299,6 @@ function App() {
         const buffer = await decode(await file.arrayBuffer())
         setSong({ name: file.name, buffer })
         setTiming({ ...edit, start: 0 })
-        setAuto(true)
       }
     } catch {
       setNotice(
@@ -356,8 +383,8 @@ function App() {
             retime,
             index,
             stop: player.stop,
-            auto,
-            toggleAuto,
+            mode,
+            changeMode,
             restyle: setStyle,
           }}
         />

@@ -1,8 +1,9 @@
 import FFT from 'fft.js'
 import { startOf, type Cue } from './timing.ts'
+import { hz, structure } from './structure.ts'
 
 export type Accent = { time: number; strength: number }
-export type Music = {
+export type Music = ReturnType<typeof structure> & {
   accents: Accent[]
   bass: Float32Array
   attack: Float32Array
@@ -10,7 +11,6 @@ export type Music = {
   level: Float32Array
   motion: Float64Array
 }
-const hz = 100
 const minStrength = 0.15
 const clamp = (x: number) => Math.min(1, Math.max(0, x))
 
@@ -38,11 +38,15 @@ function envelope(data: Float32Array, seconds: number) {
 // Overlapping tails blend without clipping or restarting the whole shape.
 function pulses(accents: Accent[], frames: number) {
   const attack = new Float32Array(frames)
-  const rise = Math.round(0.1 * hz)
-  const fall = Math.round(0.24 * hz)
-  for (const { time, strength } of accents) {
+  const rise = Math.round(0.13 * hz)
+  const fall = Math.round(0.33 * hz)
+  const picked: number[] = []
+  for (const { time, strength } of [...accents].sort((a, b) => b.strength - a.strength)) {
+    if (strength < 0.32) break
+    if (picked.some((other) => Math.abs(time - other) < 0.42)) continue
+    picked.push(time)
     const peak = Math.round(time * hz)
-    const weight = clamp((strength - minStrength) / 0.5)
+    const weight = clamp((strength - 0.28) / 0.56) ** 1.5
     for (let i = Math.max(0, peak - rise); i <= Math.min(frames - 1, peak + fall); i++) {
       const phase = (i - peak) / (i < peak ? rise : fall)
       const pulse = weight * (0.5 + 0.5 * Math.cos(Math.PI * phase))
@@ -68,6 +72,10 @@ export function analyze(channels: Float32Array[], sampleRate: number): Music {
     light = new Float32Array(frames)
   const level = new Float32Array(frames),
     flux = new Float32Array(frames)
+  const bands = Array.from({ length: 8 }, () => new Float32Array(frames))
+  const bandOf = Uint8Array.from(power, (_, k) =>
+    Math.min(7, Math.floor(Math.log2(Math.max(1, (k * sampleRate) / size / 60)))),
+  )
   for (let frame = 0; frame < frames; frame++) {
     const left = Math.round((frame * sampleRate) / hz) - size / 2
     power.fill(0)
@@ -84,6 +92,7 @@ export function analyze(channels: Float32Array[], sampleRate: number): Music {
       const energy = power[k] / (size * size * channels.length)
       const freq = (k * sampleRate) / size
       total += energy
+      bands[bandOf[k]][frame] += energy
       if (freq < 180) low += energy
       if (freq > 1900) high += energy
       // Positive spectral flux responds to a new note at unchanged volume.
@@ -94,6 +103,7 @@ export function analyze(channels: Float32Array[], sampleRate: number): Music {
     bass[frame] = Math.sqrt(low)
     light[frame] = Math.sqrt(high)
     level[frame] = Math.sqrt(total)
+    for (const band of bands) band[frame] = Math.sqrt(band[frame])
     flux[frame] = rise
   }
   normalize(level, 0.96, 0.003)
@@ -125,15 +135,28 @@ export function analyze(channels: Float32Array[], sampleRate: number): Music {
     if (accents.every((other) => Math.abs(other.time - peak.time) > 0.16)) accents.push(peak)
   }
   const attack = pulses(accents, frames)
+  const dynamics = structure(level, bass, bands, accents)
+  envelope(dynamics.build, 0.28)
   envelope(bass, 0.14)
   envelope(light, 0.085)
   envelope(level, 0.09)
   // Integrate speed once. Playback, seeking and offline export then agree,
   // even when a quiet passage slows the movement.
   const motion = new Float64Array(frames + 1)
-  for (let i = 0; i < frames; i++)
-    motion[i + 1] = motion[i] + 0.28 + 0.48 * level[i] + 0.26 * attack[i] + 0.18 * light[i]
-  return { accents: accents.sort((a, b) => a.time - b.time), bass, light, level, attack, motion }
+  for (let i = 0; i < frames; i++) {
+    const presence = clamp((dynamics.energy[i] - 0.015) / 0.12)
+    const speed = 0.16 + 0.68 * dynamics.energy[i] + 0.46 * dynamics.build[i] + 0.22 * attack[i]
+    motion[i + 1] = motion[i] + (presence * speed) / hz
+  }
+  return {
+    ...dynamics,
+    accents: accents.sort((a, b) => a.time - b.time),
+    bass,
+    light,
+    level,
+    attack,
+    motion,
+  }
 }
 
 export function sample(data: Float32Array | Float64Array, seconds: number) {

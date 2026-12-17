@@ -22,21 +22,21 @@ test('the demo plays, seeks by figure and exports with no network uploads', asyn
   await mkdir('renders', { recursive: true })
   await page.screenshot({ path: 'renders/studio.png' })
   await page.getByRole('button', { name: 'Play', exact: true }).click()
-  await expect(page.locator('.counter')).toContainText('Grid', { timeout: 10000 })
+  await expect(page.locator('.counter')).toContainText('Star', { timeout: 10000 })
   await page.getByRole('button', { name: 'Pause', exact: true }).click()
   await page.getByRole('slider', { name: 'Playhead' }).focus()
   await page.keyboard.press('Home')
   await page.keyboard.press('ArrowRight')
-  await expect(page.locator('.counter')).toContainText('Grid')
+  await expect(page.locator('.counter')).toContainText('Star')
   const snapshots = []
-  for (let i = 1; i < 10; i++) {
+  const starts = [0, 2.68, 4.57, 6.44, 8.69, 11.32, 13.91, 15.62, 17.3]
+  await expect(page.locator('.strip div')).toHaveCount(starts.length)
+  for (let i = 1; i < starts.length; i++) {
     if (i > 1) await page.keyboard.press('ArrowRight')
     const time = Number(
       await page.getByRole('slider', { name: 'Playhead' }).getAttribute('aria-valuenow'),
     )
-    expect(
-      Math.abs(time - [0, 1.92, 3.08, 3.82, 6.44, 7.95, 9.81, 11.32, 13.91, 16.35][i]),
-    ).toBeLessThan(0.035)
+    expect(Math.abs(time - starts[i])).toBeLessThan(0.035)
     await page.evaluate(
       () =>
         new Promise<void>((resolve) =>
@@ -88,8 +88,8 @@ test('switch demo music without losing route choices or manual cuts', async ({ p
   const count = page.getByRole('spinbutton', { name: 'Route count' })
   await count.fill('9')
   await count.press('Enter')
-  const sync = page.getByRole('switch', { name: 'Sync cuts to music' })
-  await sync.uncheck()
+  const manual = page.getByRole('button', { name: 'Manual', exact: true })
+  await manual.click()
   const cuts = () =>
     page.locator('.strip div').evaluateAll((nodes) => nodes.map((el) => el.getAttribute('title')))
   const locked = await cuts()
@@ -97,10 +97,13 @@ test('switch demo music without losing route choices or manual cuts', async ({ p
   await expect(music).toContainText('Ridgeline')
   await expect(credit).toHaveCount(0)
   await expect(count).toHaveValue('9')
-  await expect(sync).not.toBeChecked()
+  await expect(manual).toHaveAttribute('aria-pressed', 'true')
   expect(await cuts()).toEqual(locked)
-  await sync.check()
+  await page.getByRole('button', { name: 'Sync cuts', exact: true }).click()
   expect(await cuts()).not.toEqual(locked)
+  expect((await cuts()).map((t) => t?.split(' · ')[0])).toEqual(
+    locked.map((t) => t?.split(' · ')[0]),
+  )
   await page.getByRole('button', { name: 'Monkeys Spinning Monkeys', exact: true }).click()
   await expect(credit).toBeVisible()
   await expect(count).toHaveValue('9')
@@ -168,22 +171,25 @@ test('local GPX, audio, video, style, seek and reset work in French', async ({
   await expect(page.locator('.routes polyline').first()).toHaveAttribute('points', '10,50 110,50')
   await page.getByLabel('Importer de la musique').setInputFiles('public/ridgeline.mp3')
   await expect(page.getByLabel('Copier le crédit musical')).toHaveCount(0)
-  const sync = page.getByRole('switch', { name: 'Caler les coupes sur la musique' })
-  await expect(sync).toBeChecked()
+  const automatic = page.getByRole('button', { name: 'Auto', exact: true })
+  await expect(automatic).toHaveAttribute('aria-pressed', 'true')
   await expect(page.locator('.wave i').first()).toBeVisible()
   await page.getByLabel('Importer une photo ou vidéo').setInputFiles(clip)
   await expect(page.locator('.overlay')).toHaveCount(0)
-  await page.getByRole('combobox').selectOption('spiral')
+  await page.getByRole('combobox').selectOption('eye')
   await page.getByTitle('#d5ff47').click()
   await page.getByRole('switch', { name: 'Distance (km)' }).click()
   await expect(page.locator('.timecode')).toContainText('00:18.0')
   await page.getByTitle('Figure suivante').click()
-  await expect(page.locator('.counter')).toContainText('Grille')
+  await expect(page.locator('.counter')).toContainText('Éclat')
   const scrubber = page.locator('.scrubber')
   const box = (await scrubber.boundingBox())!
   await page.mouse.click(box.x + box.width * 0.1, box.y + 10)
   await page.keyboard.press('m')
-  await expect(sync).not.toBeChecked()
+  await expect(page.getByRole('button', { name: 'Manuel', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
   await page.getByRole('slider', { name: 'Position de lecture' }).focus()
   await page.keyboard.press('Home')
   const seconds = page.getByRole('spinbutton', { name: 'Durée de la figure' })
@@ -208,7 +214,7 @@ test('local GPX, audio, video, style, seek and reset work in French', async ({
   await expect(page.getByLabel('Copier le crédit musical')).toBeVisible()
   await expect(page.locator('.routes + .fileinfo')).toContainText('24 tracés')
   await expect(count).toHaveValue('16')
-  await expect(sync).toBeChecked()
+  await expect(automatic).toHaveAttribute('aria-pressed', 'true')
   expect(errors).toEqual([])
   expect(network).toEqual([])
 })
@@ -291,4 +297,38 @@ test('cycling keeps the on-screen count separate from the chosen pool', async ({
   await page.getByRole('button', { name: 'Reset' }).click()
   await expect(toggle).not.toBeChecked()
   await expect(count).toHaveValue('16')
+})
+
+test('Auto recomposes for the excerpt while a manual edit survives auditioning another song', async ({
+  page,
+}) => {
+  await page.goto('/')
+  const shapes = page.locator('.strip div')
+  const auto = page.getByRole('button', { name: 'Auto', exact: true })
+  const manual = page.getByRole('button', { name: 'Manual', exact: true })
+  const first = page.getByRole('combobox', { name: 'Figure' })
+  await expect(auto).toHaveAttribute('aria-pressed', 'true')
+  await expect(shapes).toHaveCount(9)
+  await expect(first).toHaveValue('eye')
+  await page.getByRole('button', { name: 'Ridgeline', exact: true }).click()
+  await expect(shapes).toHaveCount(10)
+  await expect(first).toHaveValue('spiral')
+  await first.selectOption('wings')
+  await expect(manual).toHaveAttribute('aria-pressed', 'true')
+  const before = await shapes.evaluateAll((nodes) => nodes.map((n) => n.getAttribute('title')))
+  await auto.click()
+  await page.getByRole('button', { name: 'Monkeys Spinning Monkeys', exact: true }).click()
+  await expect(shapes).toHaveCount(9)
+  await manual.click()
+  expect(await shapes.evaluateAll((nodes) => nodes.map((n) => n.getAttribute('title')))).toEqual(
+    before,
+  )
+  await auto.click()
+  await page.getByLabel('Import music').setInputFiles('public/ridgeline.mp3')
+  const start = page.getByRole('spinbutton', { name: 'Audio start (s)' })
+  await start.fill('3')
+  await start.press('Enter')
+  await expect(auto).toHaveAttribute('aria-pressed', 'true')
+  await expect(shapes.first()).not.toHaveAttribute('title', before[0]!.replace('Wings', 'Spiral'))
+  await expect(page.locator('.timecode')).toContainText('00:18.0')
 })

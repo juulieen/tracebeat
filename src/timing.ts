@@ -15,6 +15,7 @@ export const figures = {
 export type Figure = keyof typeof figures
 export type Cue = { figure: Figure; seconds: number }
 export type Timing = { cues: Cue[]; start: number }
+export type Mode = 'adaptive' | 'sync' | 'manual'
 export const defaults: Timing = {
   start: 0,
   cues: [

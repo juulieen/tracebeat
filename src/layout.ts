@@ -172,7 +172,9 @@ export function layout(figure: Figure, n: number): Track[] {
               at(x, y, min(size, scale * 0.88)),
         ),
         () => at(0, 0, size * 0.66),
-        ...hand(0.59, minutes, (t) => t * tau * 1.2),
+        // Stop short of the hour hand. A crossing would make the spacing
+        // solver flip two route labels to opposite sides in a single frame.
+        ...hand(0.59, minutes, (t) => t * tau * 0.74),
         ...hand(0.4, hours, (t) => -1 + t * 0.48),
       ]
     }

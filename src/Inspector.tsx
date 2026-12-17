@@ -12,7 +12,7 @@ import {
   RotateCcw,
 } from 'lucide-react'
 import type { Style } from './scene.ts'
-import { figures, type Cue, type Figure, type Timing } from './timing.ts'
+import { figures, type Cue, type Figure, type Timing, type Mode } from './timing.ts'
 import { FigureIcon } from './Figures.tsx'
 import { RouteIcon } from './Timeline.tsx'
 import { RouteSelection, type Selection } from './RouteSelection.tsx'
@@ -97,8 +97,8 @@ type Props = {
   retime: (t: Timing, selected?: number) => void
   index: number
   stop: () => void
-  auto: boolean
-  toggleAuto: () => void
+  mode: Mode
+  changeMode: (mode: Mode) => void
   restyle: (style: Style) => void
 }
 const colors = ['#ff581b', '#ffffff', '#d5ff47', '#54d9ff', '#cd99ff', '#ff6397']
@@ -117,8 +117,8 @@ export function Inspector({
   retime,
   index,
   stop,
-  auto,
-  toggleAuto,
+  mode,
+  changeMode,
   restyle,
 }: Props) {
   const cues = timing.cues
@@ -142,6 +142,22 @@ export function Inspector({
   const alternate = demoSong === 'monkeys' ? 'ridgeline' : 'monkeys'
   const demoPhoto = background.url === './ridgeline.png'
   const props = { fr, select }
+  const modes = {
+    adaptive: [
+      'Auto',
+      fr
+        ? 'La musique choisit les figures et leur durée.'
+        : 'Music chooses the figures and their timing.',
+    ],
+    sync: [
+      fr ? 'Coupes' : 'Sync cuts',
+      fr ? 'Seules les coupes suivent la musique.' : 'Keep your figures and sync cuts to accents.',
+    ],
+    manual: [
+      fr ? 'Manuel' : 'Manual',
+      fr ? 'Tu choisis les figures et leur durée.' : 'You choose the figures and their timing.',
+    ],
+  }
   return (
     <aside>
       <section>
@@ -229,6 +245,23 @@ export function Inspector({
             </button>
           </div>
         </div>
+        <div
+          className="modes"
+          role="group"
+          aria-label={fr ? 'Mode de chorégraphie' : 'Choreography mode'}
+        >
+          {(Object.keys(modes) as Mode[]).map((key) => (
+            <button
+              key={key}
+              aria-pressed={mode === key}
+              title={modes[key][1]}
+              onClick={() => changeMode(key)}
+            >
+              {modes[key][0]}
+            </button>
+          ))}
+        </div>
+        <small className="mode-description">{modes[mode][1]}</small>
         <div className="timing">
           <label>
             <span>
@@ -279,10 +312,6 @@ export function Inspector({
             </div>
           </label>
         </div>
-        <label className="row sync">
-          {fr ? 'Caler les coupes sur la musique' : 'Sync cuts to music'}
-          <input type="checkbox" role="switch" checked={auto} onChange={toggleAuto} />
-        </label>
         {song && !demoSong && (
           <label className="row start">
             {fr ? 'Début du son (s)' : 'Audio start (s)'}

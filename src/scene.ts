@@ -132,6 +132,13 @@ function backdrop(ctx: CanvasRenderingContext2D, scene: Scene, time: number) {
   ctx.globalAlpha = 1
 }
 
+function timingIntro(timing: Timing, time: number, id: number) {
+  const first = timing.cues[0]
+  if (first.figure !== 'drift' || time > 1.2) return 1
+  const delay = ((id * 17) % 23) / 46
+  return 0.22 + 0.78 * ease(delay - 0.3, delay + 0.5, time / Math.min(1.2, first.seconds * 0.55))
+}
+
 export function paint(ctx: CanvasRenderingContext2D, scene: Scene, time: number) {
   const { tiles, plan, style, music } = scene
   ctx.save()
@@ -142,21 +149,27 @@ export function paint(ctx: CanvasRenderingContext2D, scene: Scene, time: number)
   ctx.translate(width / 2, (height * style.height) / 100)
   const bass = sample(music.bass, time)
   const hit = sample(music.attack, time)
-  const energy = sample(music.level, time)
-  const presence = ease(0.01, 0.27, energy)
+  const energy = sample(music.energy, time)
+  const build = sample(music.build, time)
+  const presence = ease(0.005, 0.25, energy)
   // Keep the entire shape on one smooth pulse. Only the tile sizes and
   // brightness carry the delayed wave, so adjacent rows stay aligned.
-  const scale = half * (0.945 + 0.036 * bass + 0.045 * hit)
-  for (const card of formation(plan, time, music)) {
+  const scale = half * (0.91 + 0.055 * energy + 0.022 * bass + 0.04 * hit - 0.09 * build)
+  for (const card of formation(plan, time)) {
     if (card.opacity <= 0.001) continue
     const { index, dip } = routeAt(scene.slots, card.id, time)
     const tile = tiles[index]
     const radius = Math.hypot(card.x, card.y)
     const sparkle = sample(music.light, time - 0.104 * radius)
     const ripple = sample(music.attack, time - 0.13 * radius)
-    const side = card.scale * half * (0.96 + 0.07 * sparkle + 0.1 * ripple) * (1 - 0.24 * dip)
+    const side =
+      card.scale *
+      half *
+      (0.93 + 0.045 * sparkle + 0.085 * ripple - 0.07 * build) *
+      (1 - 0.24 * dip)
+    const reveal = timingIntro(scene.timing, time, card.id)
     ctx.globalAlpha =
-      card.opacity * (0.22 + 0.78 * presence) * (0.86 + 0.14 * sparkle) * (1 - 0.45 * dip)
+      card.opacity * reveal * (0.5 + 0.5 * presence) * (0.91 + 0.09 * sparkle) * (1 - 0.45 * dip)
     ctx.drawImage(tile, card.x * scale - side / 2, card.y * scale - side / 2, side, side)
   }
   ctx.restore()

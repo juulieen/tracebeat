@@ -1,0 +1,137 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { analyze, sample } from '../src/music.ts'
+import { compose } from '../src/compose.ts'
+import { arrange, formation } from '../src/choreography.ts'
+import { routeAt, rotation, travelTime } from '../src/rotation.ts'
+import { startOf, type Cue } from '../src/timing.ts'
+
+const rate = 12000
+const tone = (t: number, hz = 330) => Math.sin(2 * Math.PI * hz * t)
+const sound = (wave: (t: number) => number, seconds = 10) =>
+  analyze([Float32Array.from({ length: rate * seconds }, (_, i) => wave(i / rate))], rate)
+
+function swellAndRelease(at: number) {
+  return sound((t) => {
+    if (t < 3) return 0.12 * tone(t)
+    if (t < 4.2) return (0.12 + 0.62 * (t - 3)) * tone(t)
+    if (t < at) return 0
+    return 0.87 * tone(t, 86) + 0.12 * tone(t, 440)
+  })
+}
+
+test('the same crescendo followed by different rests moves the release with the music', () => {
+  for (const onset of [5.54, 7.83]) {
+    const music = swellAndRelease(onset)
+    const cues = compose(music, 10)
+    assert.ok(sample(music.build, 4.1) > 0.6)
+    assert.ok(music.events.some((e) => e.kind === 'break' && Math.abs(e.time - 4.2) < 0.03))
+    assert.equal(cues.filter((c) => c.figure === 'burst').length, 1)
+    const i = cues.findIndex((c) => c.figure === 'burst')
+    const at = startOf(cues, i)
+    assert.ok(Math.abs(at - onset) < 0.03)
+    assert.equal(startOf(cues, cues.length), 10)
+    const plan = arrange(cues, 16, music)
+    const radius = (t: number) => Math.max(...formation(plan, t).map((c) => Math.hypot(c.x, c.y)))
+    assert.ok(radius(at + 0.31) > 1.4 * radius(at))
+    assert.ok(Math.abs(radius(at) - radius(at - 0.00001)) < 0.0001)
+    assert.deepEqual(formation(plan, 4.6), formation(plan, 4.8))
+    const after = formation(plan, at + 0.19)
+    formation(plan, 0)
+    assert.deepEqual(formation(plan, at + 0.19), after)
+  }
+})
+
+test('steady sound and isolated clicks do not create a false climax or a build', () => {
+  for (const wave of [
+    () => 0,
+    (t: number) => tone(t),
+    (t: number) => (t > 4.5 && t < 4.545 ? tone(t, 86) : 0),
+  ]) {
+    const music = sound(wave)
+    assert.equal(compose(music, 10).length, 1)
+    assert.ok(Math.max(...music.build) < 0.1)
+    assert.ok(music.events.every((e) => e.kind !== 'impact'))
+  }
+  const jump = sound((t) => tone(t, 116) * (t < 4 ? 0.05 : 1))
+  assert.ok(Math.max(...jump.build) < 0.1)
+  assert.ok(compose(jump, 10).some((c) => c.figure === 'burst'))
+})
+
+test('sustained changes in timbre can drive cuts even at a constant level', () => {
+  const clean = sound((t) => tone(t))
+  const changed = sound((t) => tone(t, t < 5.55 ? 330 : 1320))
+  const score = compose(changed, 10)
+  assert.notDeepEqual(
+    score.map((c) => c.figure),
+    compose(clean, 10).map((c) => c.figure),
+  )
+  assert.ok(Math.abs(score[0].seconds - 5.55) < 0.03)
+  assert.ok(!score.some((c) => c.figure === 'burst'))
+})
+
+test('a repeated rapid pattern leaves breathing room and no artificial crescendo', () => {
+  const music = sound((t) => tone(t, 127) * Math.exp(-12 * (t % 0.35)))
+  const cues = compose(music, 10)
+  assert.ok(music.accents.length > 20)
+  assert.ok(cues.length < 7)
+  assert.ok(Math.max(...music.build) < 0.15)
+  assert.ok(cues.every((c) => c.figure !== 'burst'))
+  assert.ok(music.events.every((e, i, events) => i === 0 || e.time - events[i - 1].time >= 0.459))
+})
+
+test('sparse and crowded excerpts retain the exact duration within the editor limits', () => {
+  const music = sound(() => 0, 0.5)
+  for (const duration of [0.5, 0.65, 1, 3.75, 10, 10.01, 17.8, 41.53, 109.9, 119.99, 120]) {
+    const events = Array.from({ length: Math.floor(duration * 2) }, (_, i) => ({
+      time: i * 0.5,
+      score: 1.55,
+      kind: 'accent' as const,
+    }))
+    for (const choices of [[], events]) {
+      const cues = compose(
+        { ...music, energy: new Float32Array(duration * 100).fill(0.6), events: choices },
+        duration,
+      )
+      assert.ok(cues.length >= 1 && cues.length <= 12)
+      assert.ok(cues.every((c) => c.seconds >= 0.5 && c.seconds <= 10))
+      assert.equal(startOf(cues, cues.length), duration)
+    }
+  }
+})
+
+test('the clock hands pass through their gestures without swapping labels', () => {
+  const cues: Cue[] = [{ figure: 'clock', seconds: 2 }]
+  const plan = arrange(cues, 16)
+  let prev = formation(plan, 0)
+  for (let n = 1; n < 60; n++) {
+    const current = formation(plan, n / 30)
+    for (const c of current) {
+      const p = prev[c.id]
+      assert.ok(Math.hypot(c.x - p.x, c.y - p.y) < 0.14)
+    }
+    prev = current
+  }
+})
+
+test('musical travel windows and cycling stay in sync with 117 routes and 16 spots', () => {
+  const music = sound((t) => (t % 2 < 1.15 ? 0.8 : 0.1) * tone(t, 110), 18)
+  const cues = compose(music, 18)
+  assert.ok(cues.length >= 8)
+  const slots = rotation(cues, 16, 117, music)
+  const seen = new Set()
+  for (let frame = 0; frame < 540; frame++) {
+    const ids = slots.map((_, id) => routeAt(slots, id, frame / 30).index)
+    assert.equal(new Set(ids).size, 16)
+    for (const id of ids) seen.add(id)
+  }
+  assert.equal(seen.size, 117)
+  for (const change of slots.flat()) {
+    assert.ok(
+      cues.some((_, i) => {
+        const end = startOf(cues, i + 1)
+        return change.time < end && change.time >= end - travelTime(cues, i, music)
+      }),
+    )
+  }
+})

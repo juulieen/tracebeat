@@ -1,15 +1,21 @@
 import { startOf, type Cue } from './timing.ts'
+import { sample, type Music } from './music.ts'
 
 type Change = { time: number; route: number }
 
 // Share the exact start of each transition with the geometry renderer.
-export function travelTime(cues: Cue[], index: number) {
-  return cues[index + 1] ? Math.min(0.42 * cues[index].seconds, 0.64) : 0
+export function travelTime(cues: Cue[], index: number, music?: Music) {
+  const next = cues[index + 1]
+  if (!next) return 0
+  const hit = music ? sample(music.attack, startOf(cues, index + 1)) : 0
+  // Glide through legato changes, arrive more sharply on a strong attack.
+  const travel = music && next.figure !== 'burst' ? 0.78 - 0.36 * hit : 0.64
+  return Math.min(0.42 * cues[index].seconds, travel)
 }
 
 // Schedule one pass through the pool. Replacing the oldest slot first keeps
 // every route on screen until at least one full pose has been shown.
-export function rotation(cues: Cue[], visible: number, total: number) {
+export function rotation(cues: Cue[], visible: number, total: number, music?: Music) {
   const slots = Array.from({ length: visible }, (): Change[] => [])
   const extra = total - visible
   if (extra <= 0) return slots
@@ -17,7 +23,7 @@ export function rotation(cues: Cue[], visible: number, total: number) {
   const holds = cues.flatMap((cue, i) => {
     if (cue.figure === 'clear') return []
     const start = startOf(cues, i)
-    return [{ start, end: start + cue.seconds - travelTime(cues, i) }]
+    return [{ start, end: start + cue.seconds - travelTime(cues, i, music) }]
   })
   if (!holds.length) return slots
 
