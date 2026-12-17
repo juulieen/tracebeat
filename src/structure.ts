@@ -23,9 +23,9 @@ function averages(data: Float32Array) {
 
 // Compare the first 100 ms of each audible attack across the eight octaves.
 // Normalizing the spectrum lets a quieter answer match the opening note.
-export function repeatedAccents(times: number[], bands: Float32Array[]) {
-  const frames = times.map((time) => Math.round(time * hz))
-  const spectra = frames.map((start) => {
+function compareAttacks(times: number[], bands: Float32Array[]) {
+  const spectra = times.map((time) => {
+    const start = Math.round(time * hz)
     const profile = bands.map((band) => {
       let sum = 0
       for (let i = start; i < Math.min(start + 10, band.length); i++) sum += band[i]
@@ -34,8 +34,74 @@ export function repeatedAccents(times: number[], bands: Float32Array[]) {
     const norm = Math.hypot(...profile) || 1
     return profile.map((v) => v / norm)
   })
-  const similar = (a: number, b: number) =>
+  return (a: number, b: number) =>
     spectra[a].reduce((dot, v, k) => dot + v * spectra[b][k], 0) >= 0.94
+}
+
+// A short call and answer can repeat with a longer gap between pairs.
+// Seed a run with two complete pairs of prominent hits. Then check the
+// original onsets on both sides for replies masked by a louder neighbour.
+export function repeatedPairs(notes: number[], candidates: number[], bands: Float32Array[]) {
+  const similar = compareAttacks(candidates, bands)
+  const frames = candidates.map((t) => Math.round(t * hz))
+  const index = new Map(frames.map((frame, i) => [frame, i]))
+  const picked = new Set(notes)
+  const gestures = notes.map((t) => index.get(Math.round(t * hz)))
+  const tolerance = 5 // frames, smaller than half the minimum onset spacing
+  const match = (target: number, reference: number) => {
+    for (let frame = target - tolerance; frame <= target + tolerance; frame++) {
+      const k = index.get(frame)
+      if (k !== undefined && similar(reference, k)) return k
+    }
+  }
+
+  const runs: number[][] = []
+  for (let i = 0; i + 3 < gestures.length; i++) {
+    const [a, b, next, answer] = gestures.slice(i, i + 4)
+    if (a === undefined || b === undefined || next === undefined || answer === undefined) continue
+    const gap = frames[b] - frames[a]
+    const period = frames[next] - frames[a]
+    // Leave room to hold the figure. Equal gaps are handled by repeatedAccents.
+    if (gap < 50 || period < 120 || period > 220 || gap > 0.44 * period) continue
+    if (Math.abs(frames[answer] - frames[next] - gap) > tolerance) continue
+    if (!similar(a, next) || !similar(b, answer)) continue
+    const run = [a, b, next, answer]
+    for (const direction of [-1, 1]) {
+      let first = direction === 1 ? next : a
+      while (true) {
+        const call = match(frames[first] + direction * period, a)
+        if (call === undefined) break
+        const reply = match(frames[call] + gap, b)
+        if (
+          reply === undefined ||
+          (!picked.has(candidates[call]) && !picked.has(candidates[reply]))
+        )
+          break
+        if (direction === 1) run.push(call, reply)
+        else run.unshift(call, reply)
+        first = call
+      }
+    }
+    if (run.length < 6) continue
+    const stamps = run.map((k) => candidates[k])
+    // Require most of the pattern to stand out without help. Don't turn
+    // regular clicks into syncopation by skipping every third click.
+    const support = stamps.filter((t) => picked.has(t)).length
+    const count = notes.filter((t) => t >= stamps[0] && t <= stamps.at(-1)!).length
+    if (support >= 0.75 * run.length && count <= run.length) runs.push(stamps)
+  }
+  // Several seeds can describe the same passage. Keep the longest match.
+  const pairs: number[][] = []
+  for (const run of runs.sort((a, b) => b.length - a.length)) {
+    if (pairs.every((other) => run[0] - other.at(-1)! >= 0.42 || other[0] - run.at(-1)! >= 0.42))
+      pairs.push(run)
+  }
+  return pairs.sort((a, b) => a[0] - b[0])
+}
+
+export function repeatedAccents(times: number[], bands: Float32Array[]) {
+  const frames = times.map((time) => Math.round(time * hz))
+  const similar = compareAttacks(times, bands)
   const phrases: number[][] = []
   for (let i = 0; i + 2 < times.length;) {
     const gap = frames[i + 1] - frames[i]

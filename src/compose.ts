@@ -14,9 +14,20 @@ function mean(data: Float32Array, from: number, to: number) {
 // can displace several weaker cuts, even if it's far from a template time.
 function boundaries(music: Music, duration: number, sections: number) {
   const edge = (time: number, score = 0): Moment => ({ time, kind: 'accent', score })
-  const nodes = music.events.filter(
-    (e) => e.time >= 1.1 && Math.round((duration - e.time) * hz) >= 65,
+  const entrances = music.events.filter((e) => e.kind === 'impact' || e.kind === 'break')
+  const calls = new Set(
+    music.calls.filter((t) => !entrances.some((e) => e.time !== t && Math.abs(e.time - t) < 0.65)),
   )
+  const nodes = music.events.filter(
+    (e) => !calls.has(e.time) && e.time >= 1.1 && Math.round((duration - e.time) * hz) >= 65,
+  )
+  // Give the first note of each pair a cut. The answer gets a pulse while
+  // the new figure holds. A break or a stronger entrance can still win.
+  for (const t of calls) {
+    if (t < 0.65 || Math.round((duration - t) * hz) < 65) continue
+    const event = music.events.find((e) => e.time === t) ?? edge(t)
+    nodes.push({ ...event, score: Math.max(1.7, event.score) })
+  }
   // Even a long sustained note must be editable as shots of at most 10 s.
   const minimum = Math.ceil(duration / 10)
   for (let i = 1; i < minimum; i++)
@@ -26,7 +37,7 @@ function boundaries(music: Music, duration: number, sections: number) {
   nodes.push(edge(duration))
   const last = nodes.length - 1
   // Reserve space for short repeated phrases between the main cuts.
-  const limit = Math.max(12 * sections, minimum)
+  const limit = Math.max(12 * sections, minimum, Math.min(maxFigures * sections, calls.size + 1))
   const best = Array.from({ length: limit + 1 }, () =>
     new Float64Array(nodes.length).fill(-Infinity),
   )
@@ -36,7 +47,9 @@ function boundaries(music: Music, duration: number, sections: number) {
     for (let i = j - 1; i >= 0; i--) {
       const gap = Math.round((nodes[j].time - nodes[i].time) * 100) / 100
       if (gap > 10) break
-      if (gap < (j === last ? 0.65 : 1.1) && !(i === 0 && j === last)) continue
+      // Allow a short pickup into a run, especially just after a bass return.
+      const pickup = calls.has(nodes[j].time) && (i === 0 || nodes[i].kind === 'impact')
+      if (gap < (j === last || pickup ? 0.65 : 1.1) && !(i === 0 && j === last)) continue
       // Give a calm phrase more uninterrupted time than a driving passage.
       const energy = mean(music.energy, nodes[i].time, nodes[j].time)
       const long = Math.max(0, gap - (4.2 - 3 * energy))
@@ -105,7 +118,12 @@ export function compose(music: Music, duration: number, sections = 1): Cue[] {
     else if (i === peak - 1 || (rise > 0.35 && kind !== 'impact'))
       figure = choose('spiral', 'glass', 'wings')
     else if (i === 0) figure = energy < 0.41 ? 'drift' : 'eye'
-    else if (i === cuts.length - 2 && mean(music.energy, end - 0.4, end) < energy) figure = 'heart'
+    else if (
+      i === cuts.length - 2 &&
+      cues.at(-1)?.figure !== 'heart' &&
+      mean(music.energy, end - 0.4, end) < energy
+    )
+      figure = 'heart'
     else if (kind === 'impact') figure = choose('star', 'wall', 'clock', 'wings', 'glass')
     else if (bright > low) figure = choose('wings', 'eye', 'spiral', 'heart')
     else if (energy > 0.48) figure = choose('star', 'clock', 'glass', 'wall', 'eye')

@@ -10,7 +10,10 @@ export function travelTime(cues: Cue[], index: number, music?: Music) {
   const at = startOf(cues, index + 1)
   // Keep the lead-in identical across a short call and response, including
   // the first cut after a long hold. The next pose lands on the attack.
-  if (next.figure !== 'burst' && music?.phrases.some((phrase) => phrase.includes(at)))
+  if (
+    next.figure !== 'burst' &&
+    (music?.calls.includes(at) || music?.phrases.some((phrase) => phrase.includes(at)))
+  )
     return Math.min(0.24, 0.42 * cues[index].seconds)
   const hit = music ? sample(music.attack, at) : 0
   // Glide through legato changes, arrive more sharply on a strong attack.

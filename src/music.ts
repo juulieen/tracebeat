@@ -1,6 +1,6 @@
 import FFT from 'fft.js'
 import { startOf, type Cue } from './timing.ts'
-import { hz, repeatedAccents, structure, type Moment } from './structure.ts'
+import { hz, repeatedAccents, repeatedPairs, structure, type Moment } from './structure.ts'
 
 export type Accent = { time: number; strength: number }
 export type Music = ReturnType<typeof structure> & {
@@ -9,6 +9,7 @@ export type Music = ReturnType<typeof structure> & {
   attack: Float32Array
   punch: Float32Array
   phrases: number[][]
+  calls: number[]
   light: Float32Array
   level: Float32Array
   motion: Float64Array
@@ -46,7 +47,7 @@ function impulse(t: number) {
   return 0.5 + 0.5 * Math.cos((Math.PI * (t - peakDelay)) / 0.26)
 }
 
-function pulses(accents: Accent[], events: Moment[], energy: Float32Array) {
+function pulses(accents: Accent[], events: Moment[], energy: Float32Array, bands: Float32Array[]) {
   const frames = energy.length
   const attack = new Float32Array(frames)
   const punch = new Float32Array(frames)
@@ -55,11 +56,26 @@ function pulses(accents: Accent[], events: Moment[], energy: Float32Array) {
   const hits = events.filter((e) => e.kind === 'impact').map(({ time }) => ({ time, power: 1 }))
   const rise = Math.round(0.13 * hz)
   const fall = Math.round(0.33 * hz)
-  const picked: number[] = []
-  for (const { time, strength } of [...accents].sort((a, b) => b.strength - a.strength)) {
-    if (strength < 0.32) break
-    if (picked.some((other) => Math.abs(time - other) < 0.42)) continue
-    picked.push(time)
+  const strong = accents.filter((a) => a.strength >= 0.32)
+  const select = (ranked: Accent[]) => {
+    const picked: Accent[] = []
+    for (const a of ranked)
+      if (picked.every((other) => Math.abs(a.time - other.time) >= 0.42)) picked.push(a)
+    return picked
+  }
+  const ranked = strong.slice().sort((a, b) => b.strength - a.strength)
+  let picked = select(ranked)
+  const pairs = repeatedPairs(
+    picked.map((a) => a.time).sort((a, b) => a - b),
+    strong.filter((a) => energy[Math.round(a.time * hz)] >= 0.16).map((a) => a.time),
+    bands,
+  )
+  const calls = pairs.flatMap((run) => run.filter((_, i) => i % 2 === 0))
+  if (pairs.length) {
+    const paired = new Set(pairs.flat())
+    picked = select([...ranked.filter((a) => paired.has(a.time)), ...ranked])
+  }
+  for (const { time, strength } of picked) {
     if (hits.every((other) => Math.abs(time - other.time) >= 0.42))
       hits.push({ time, power: clamp((strength - 0.22) / 0.62) })
     const peak = Math.round(time * hz)
@@ -80,7 +96,7 @@ function pulses(accents: Accent[], events: Moment[], energy: Float32Array) {
     for (let i = start; i <= Math.min(frames - 1, peak + fall); i++)
       punch[i] += force * impulse((i - peak) / hz)
   }
-  return { attack, punch, notes }
+  return { attack, punch, notes, calls }
 }
 
 // A centered Hann window every 10 ms. Combine channel powers, so a stereo
@@ -162,7 +178,7 @@ export function analyze(channels: Float32Array[], sampleRate: number): Music {
     if (accents.every((other) => Math.abs(other.time - peak.time) > 0.16)) accents.push(peak)
   }
   const dynamics = structure(level, bass, bands, accents)
-  const { attack, punch, notes } = pulses(accents, dynamics.events, dynamics.energy)
+  const { attack, punch, notes, calls } = pulses(accents, dynamics.events, dynamics.energy, bands)
   const phrases = repeatedAccents(
     notes.sort((a, b) => a - b),
     bands,
@@ -188,6 +204,7 @@ export function analyze(channels: Float32Array[], sampleRate: number): Music {
     attack,
     punch,
     phrases,
+    calls,
     motion,
   }
 }
@@ -259,6 +276,7 @@ export function repeatMusic(music: Music, passes: number): Music {
     level: repeat(music.level),
     attack: repeat(music.attack),
     punch: repeat(music.punch),
+    calls: times.flatMap((offset) => music.calls.map((t) => shift(t, offset))),
     accents: times.flatMap((offset) =>
       music.accents.map((a) => ({ ...a, time: shift(a.time, offset) })),
     ),

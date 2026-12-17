@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { analyze, sample } from '../src/music.ts'
+import { analyze, repeatMusic, sample } from '../src/music.ts'
+import { repeatedPairs } from '../src/structure.ts'
 import { compose } from '../src/compose.ts'
 import { arrange, formation } from '../src/choreography.ts'
 import { frameScale, height, width } from '../src/scene.ts'
@@ -156,7 +157,69 @@ test('different phrases keep their own timing and share a single climax', () => 
 
 test('a continuous backing rhythm does not become an endless sequence of cuts', () => {
   const times = Array.from({ length: 11 }, (_, i) => 0.72 + i * 0.7)
-  assert.deepEqual(playNotes(times, [86]).phrases, [])
+  const music = playNotes(times, [86])
+  assert.deepEqual(music.phrases, [])
+  assert.deepEqual(music.calls, [])
+})
+
+test('a repeating short-long rhythm changes pose on the call and pulses on the reply', () => {
+  for (const times of [
+    [1.11, 1.67, 2.62, 3.2, 4.14, 4.69, 5.63, 6.21, 7.15, 7.73],
+    [1.23, 1.97, 3.04, 3.8, 4.87, 5.61, 6.68, 7.45],
+  ]) {
+    const music = playNotes(times, [330, 1740])
+    const calls = times.filter((_, i) => i % 2 === 0)
+    assert.deepEqual(music.calls, calls)
+    const cues = compose(music, 9)
+    assert.deepEqual(
+      cues.map((_, i) => startOf(cues, i)),
+      [0, ...calls],
+    )
+    for (const [i, t] of calls.entries()) {
+      assert.equal(travelTime(cues, i, music), 0.24)
+      assert.notEqual(cues[i].figure, cues[i + 1].figure)
+      assert.ok(sample(music.punch, t + 0.07) > 0.5)
+      assert.ok(sample(music.punch, times[i * 2 + 1] + 0.07) > 0.5)
+    }
+    assert.equal(startOf(cues, cues.length), 9)
+    assert.deepEqual(repeatMusic(music, 2).calls, [
+      ...calls,
+      ...calls.map((t) => +(9 + t).toFixed(2)),
+    ])
+  }
+})
+
+test('pairs can recover a masked attack but never invent a missing note or ignore timbre', () => {
+  const times = [1, 1.55, 2.5, 3.05, 4, 4.55, 5.5, 6.05]
+  const picked = [1, 1.55, 2.5, 3.05, 3.8, 4.55, 5.5, 6.05]
+  const bands = [new Float32Array(700).fill(1), new Float32Array(700)]
+  assert.deepEqual(repeatedPairs(picked, [...picked, 4], bands), [times])
+  assert.deepEqual(repeatedPairs(picked, picked, bands), [])
+  bands[0].fill(0, 400, 410)
+  bands[1].fill(1, 400, 410)
+  assert.deepEqual(repeatedPairs(picked, [...picked, 4], bands), [])
+  assert.deepEqual(repeatedPairs(times.slice(0, 4), times.slice(0, 4), bands), [])
+})
+
+test('a bass entrance just before a run keeps the burst and the first call', () => {
+  const music = playNotes([2.15, 2.7, 3.65, 4.2, 5.15, 5.7, 6.65, 7.2], [330, 1740])
+  music.events.unshift({ time: 1.35, kind: 'impact', score: 1.3 })
+  const cues = compose(music, 9)
+  assert.equal(cues[1].figure, 'burst')
+  assert.deepEqual(
+    cues.map((_, i) => startOf(cues, i)),
+    [0, 1.35, 2.15, 3.65, 5.15, 6.65],
+  )
+})
+
+test('a fading ending still changes figure if the previous pose was a heart', () => {
+  const music = sound(() => 0, 8)
+  music.energy.fill(0.35)
+  music.energy.fill(0.2, 760)
+  music.events = [2, 4, 6].map((time) => ({ time, kind: 'accent', score: 1.4 }))
+  const cues = compose(music, 8)
+  assert.equal(cues.at(-2)?.figure, 'heart')
+  assert.notEqual(cues.at(-1)?.figure, 'heart')
 })
 
 test('a repeated rapid pattern leaves breathing room and no artificial crescendo', () => {
@@ -164,6 +227,7 @@ test('a repeated rapid pattern leaves breathing room and no artificial crescendo
   const cues = compose(music, 10)
   assert.ok(music.accents.length > 20)
   assert.deepEqual(music.phrases, [])
+  assert.deepEqual(music.calls, [])
   assert.ok(cues.length < 7)
   assert.ok(Math.max(...music.build) < 0.15)
   assert.ok(cues.every((c) => c.figure !== 'burst'))
