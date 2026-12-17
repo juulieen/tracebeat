@@ -12,6 +12,7 @@ import {
   RotateCcw,
 } from 'lucide-react'
 import type { Style } from './scene.ts'
+import type { Reveal } from './choreography.ts'
 import { maxDuration, normalDuration } from './duration.ts'
 import { figures, maxFigures, type Cue, type Figure, type Timing, type Mode } from './timing.ts'
 import { FigureIcon } from './Figures.tsx'
@@ -89,6 +90,7 @@ function FileRow({ kind, title, subtitle, icon, accept, select, fr }: InputProps
 type Props = {
   fr: boolean
   selection: Selection
+  reveal: Reveal
   autoDuration: boolean
   setAutoDuration: (value: boolean) => void
   duration: number
@@ -116,6 +118,7 @@ const colors = ['#ff581b', '#ffffff', '#d5ff47', '#54d9ff', '#cd99ff', '#ff6397'
 export function Inspector({
   fr,
   selection,
+  reveal,
   autoDuration,
   setAutoDuration,
   duration,
@@ -422,7 +425,10 @@ export function Inspector({
         )}
       </section>
       <section className="appearance">
-        <RouteSelection {...{ fr, selection, setSelection, stop }} importing={!!importProgress} />
+        <RouteSelection
+          {...{ fr, selection, reveal, setSelection, stop }}
+          importing={!!importProgress}
+        />
         {selection.cycling && mode === 'adaptive' && (
           <div className="duration-setting">
             <label className="row">

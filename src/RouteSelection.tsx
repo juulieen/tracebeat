@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { Check, ListChecks, X } from 'lucide-react'
 import type { Route } from './routes.ts'
+import type { Reveal } from './choreography.ts'
 import { defaultVisible } from './library.ts'
 import { PageNav, pageSize } from './PageNav.tsx'
 import { RouteIcon } from './Timeline.tsx'
@@ -11,6 +12,7 @@ export function initialSelection(routes: Route[]) {
     order: routes,
     count: Math.min(defaultVisible, routes.length),
     progressive: false,
+    revealTransitions: null as number | null,
     cycling: false,
     fromStrava: false,
     reading: false,
@@ -22,12 +24,13 @@ export type Selection = ReturnType<typeof initialSelection>
 type Props = {
   fr: boolean
   selection: Selection
+  reveal: Reveal
   setSelection: (selection: Selection) => void
   stop: () => void
   importing?: boolean
 }
 
-export function RouteSelection({ fr, selection, setSelection, stop, importing }: Props) {
+export function RouteSelection({ fr, selection, reveal, setSelection, stop, importing }: Props) {
   const { routes, order, count, cycling, poolSize, progressive } = selection
   const limit = cycling ? poolSize : routes.length
   const dialog = useRef<HTMLDialogElement>(null)
@@ -35,6 +38,9 @@ export function RouteSelection({ fr, selection, setSelection, stop, importing }:
   const [page, setPage] = useState(0)
   const [draft, setDraft] = useState<string | null>(null)
   const title = fr ? 'Choisir les tracés' : 'Choose routes'
+  const automatic = selection.revealTransitions === null
+  const growth = reveal?.counts ?? []
+  const preview = growth.length > 8 ? [...growth.slice(0, 4), '…', count] : growth
   const [caption, label] = progressive
     ? fr
       ? ['Jusqu’à', 'Nombre maximal de tracés à l’écran']
@@ -118,6 +124,36 @@ export function RouteSelection({ fr, selection, setSelection, stop, importing }:
           onChange={(e) => setSelection({ ...selection, progressive: e.target.checked })}
         />
       </label>
+      {reveal && reveal.maximum > 1 && (
+        <div className="reveal-settings">
+          <div className="row">
+            <label htmlFor="reveal-transitions">Transitions</label>
+            <input
+              id="reveal-transitions"
+              type="range"
+              min="1"
+              max={reveal.maximum}
+              value={growth.length - 1}
+              aria-label={fr ? 'Transitions d’apparition' : 'Reveal transitions'}
+              aria-describedby="reveal-preview"
+              onChange={(e) =>
+                setSelection({ ...selection, revealTransitions: e.currentTarget.valueAsNumber })
+              }
+            />
+            <output htmlFor="reveal-transitions">{growth.length - 1}</output>
+            <button
+              aria-label={fr ? 'Nombre de transitions automatique' : 'Automatic reveal transitions'}
+              aria-pressed={automatic}
+              onClick={() => setSelection({ ...selection, revealTransitions: null })}
+            >
+              Auto
+            </button>
+          </div>
+          <small id="reveal-preview">
+            {fr ? 'Tracés' : 'Routes'} · {preview.join(' → ')}
+          </small>
+        </div>
+      )}
       <label className="row">
         {fr ? 'Faire défiler les tracés' : 'Cycle through routes'}
         <input

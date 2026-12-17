@@ -22,7 +22,9 @@ Press **Space** to play or pause and **← / →** to step through figures. The 
 
 ### Start with one route
 
-Turn on **Gradual reveal** in **Routes** and set **Up to** to the final number of routes. The first route fills the sky. More routes join as each new figure lands. With **Cairn** and a limit of 16, the eight figures show 1, 2, 4, 6, 8, 11, 13 and 16 routes. Long single figures can build up in stages while keeping the original timeline. **Empty sky** pauses the reveal.
+Turn on **Gradual reveal** in **Routes** and set **Up to** to the final number of routes. **Auto** adds one route at each visible transition when there are enough figures. Once the group is full, the figures keep changing at the same size. Shorter edits group later arrivals together. With **Cairn** and a limit of 16, the eight figures show 1, 2, 3, 5, 8, 10, 13 and 16 routes.
+
+Lower **Transitions** to reach the full group sooner. The preview below the slider shows the counts in order. Choose **Auto** to follow the available transitions again. This setting keeps the music, cuts and duration intact. Long single figures can build up in stages. **Empty sky** pauses the reveal.
 
 Leave **Cycle through routes** off to keep each route as the group grows. Turn it on to show a larger collection, for example 117 runs with at most 16 on screen. Both options are independent of Auto, Sync cuts and Manual.
 

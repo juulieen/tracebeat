@@ -58,21 +58,49 @@ function revealSteps(cues: Cue[], limit: number, music?: Music) {
   return steps
 }
 
+// Each transition adds at least one route. Reserve the first two arrivals
+// for the duet and trio, then spread any extra routes across the remaining cuts.
+function planReveal(source: Cue[], count: number, requested: number | null, music?: Music) {
+  const steps = revealSteps(source, count, music)
+  const visible = steps.filter((cue) => cue.figure !== 'clear').length
+  if (visible < 2) return null
+  const maximum = min(visible, count) - 1
+  const transitions = max(1, min(maximum, requested ?? maximum))
+  const extra = count - 1 - transitions
+  const counts = Array.from({ length: transitions + 1 }, (_, step) => {
+    if (step === transitions) return count
+    if (step <= 2) return step + 1
+    const progress = (step - 2) / (transitions - 2)
+    return 1 + step + Math.round(extra * progress ** revealExponent)
+  })
+  // Avoid extra internal splits in long holds when a shorter reveal is chosen.
+  const cues =
+    steps.length > source.length && transitions < maximum
+      ? revealSteps(source, transitions + 1, music)
+      : steps
+  return { cues, maximum, counts }
+}
+
+export type Reveal = ReturnType<typeof planReveal>
+
 // Keep each route on a short path between figures. Swapping two destinations
 // when it reduces total squared distance also removes most crossing paths.
 // Do this only when the choreography or route count changes.
-export function arrange(source: Cue[], count: number, music?: Music, progressive = false) {
-  const cues = progressive && count > 1 ? revealSteps(source, count, music) : source
-  const steps = cues.filter((cue) => cue.figure !== 'clear').length
+export function arrange(
+  source: Cue[],
+  count: number,
+  music?: Music,
+  progressive = false,
+  revealTransitions: number | null = null,
+) {
+  const reveal =
+    progressive && count > 1 ? planReveal(source, count, revealTransitions, music) : null
+  const cues = reveal?.cues ?? source
   let step = -1
   const shots: Track[][] = []
   for (const [i, { figure, seconds }] of cues.entries()) {
     if (figure !== 'clear') step++
-    // Let the first few tracks linger, then add slightly larger groups.
-    const n =
-      progressive && steps > 1
-        ? 1 + Math.round((count - 1) * (max(0, step) / (steps - 1)) ** revealExponent)
-        : count
+    const n = reveal?.counts[max(0, step)] ?? count
     const start = startOf(cues, i)
     const span = seconds - travelTime(cues, i, music)
     // Keep a quick repeat from squeezing a whole blink or spin into half a
@@ -108,7 +136,7 @@ export function arrange(source: Cue[], count: number, music?: Music, progressive
     }
     shots.push(tracks)
   }
-  return { cues, shots, music, progressive }
+  return { cues, shots, music, progressive, reveal }
 }
 
 // Move the formation as a unit so the small outlines and distances stay

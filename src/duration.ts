@@ -5,8 +5,8 @@ export const maxDuration = maxFigures * 10
 export const revealExponent = 1.25
 
 // Target average screen time. The actual handovers still follow the music.
-// For a gradual reveal, integrate the same growth curve used by arrange()
-// over the whole edit. Only the last pose has all the slots available.
+// Estimate the space needed for a full-length reveal before composing the
+// music. Finishing the reveal earlier keeps the soundtrack and cuts intact.
 export function routeDuration(
   { poolSize, count, progressive }: { poolSize: number; count: number; progressive: boolean },
   demo: boolean,

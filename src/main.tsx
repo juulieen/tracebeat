@@ -70,7 +70,7 @@ function App() {
   const [loading, setLoading] = useState(true)
   const [progress, setProgress] = useState<number | null>(null)
   const controller = useRef<AbortController | null>(null)
-  const { order, count, cycling, poolSize, progressive } = selection
+  const { order, count, cycling, poolSize, progressive, revealTransitions } = selection
   const fitted = routeDuration(selection, !!song?.demo)
   // Rebuild the soundtrack once, after the last valid route is known.
   const fitting = mode === 'adaptive' && cycling && autoDuration && !selection.reading
@@ -108,8 +108,8 @@ function App() {
   const cues = timing.cues
   const total = cycling ? poolSize : count
   const plan = useMemo(
-    () => arrange(cues, count, music ?? undefined, progressive),
-    [cues, count, music, progressive],
+    () => arrange(cues, count, music ?? undefined, progressive, revealTransitions),
+    [cues, count, music, progressive, revealTransitions],
   )
   const slots = useMemo(
     () =>
@@ -395,6 +395,7 @@ function App() {
           {...{
             fr,
             selection,
+            reveal: plan.reveal,
             setSelection,
             autoDuration,
             setAutoDuration,

@@ -451,6 +451,41 @@ small {
 .reveal-routes {
   gap: 8px;
 }
+.reveal-settings {
+  display: grid;
+  gap: 7px;
+  margin-top: -6px;
+  padding: 10px 12px;
+  background: var(--control);
+  border-radius: 9px;
+  font-variant-numeric: tabular-nums;
+}
+.reveal-settings .row {
+  gap: 10px;
+}
+.reveal-settings output {
+  min-width: 2ch;
+  text-align: right;
+  color: #ff956c;
+}
+.reveal-settings input[type='range'] {
+  height: 24px;
+  background: linear-gradient(#414146, #414146) center / 100% 4px no-repeat;
+}
+.reveal-settings button {
+  flex: none;
+  padding: 5px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  background: #37373c;
+}
+.reveal-settings button[aria-pressed='true'] {
+  color: #ff956c;
+  background: #43261e;
+}
+.reveal-settings small {
+  line-height: 1.5;
+}
 .duration-setting small {
   display: block;
   margin-top: 6px;

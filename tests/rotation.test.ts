@@ -72,7 +72,7 @@ test('gradual reveal keeps the opening solo and visits 117 routes in 16 growing 
   ).map((figure, i) => ({ figure, seconds: starts[i + 1] - starts[i] }))
   const plan = arrange(cues, 16, undefined, true)
   const counts = plan.shots.map((shot) => shot.length)
-  assert.deepEqual(counts, [1, 2, 4, 6, 8, 11, 13, 16])
+  assert.deepEqual(counts, [1, 2, 3, 5, 8, 10, 13, 16])
   const slots = rotation(plan.cues, counts, 117)
   const frames = Array(117).fill(0)
   const shown = (t: number) =>
@@ -81,6 +81,7 @@ test('gradual reveal keeps the opening solo and visits 117 routes in 16 growing 
       .map(({ id }) => routeAt(slots, id, t).index)
   assert.deepEqual(shown(0), [0])
   assert.deepEqual(shown(1.89), [0, 1])
+  assert.equal(shown(3.89).length, 3)
   let previous = 0
   for (let i = 0; i < 18 * 30; i++) {
     const current = shown(i / 30)
@@ -95,6 +96,63 @@ test('gradual reveal keeps the opening solo and visits 117 routes in 16 growing 
   shown(17.99)
   assert.deepEqual(shown(8.25), middle)
   assert.deepEqual(shown(0), [0])
+})
+
+test('long edits add one route per visible cut until the limit, including across passes', () => {
+  const cues = Array.from({ length: 4 }, () => defaults.cues).flat()
+  const plan = arrange(cues, 16, undefined, true)
+  assert.equal(plan.reveal?.maximum, 15)
+  assert.deepEqual(
+    plan.shots.map((s) => s.length),
+    cues.map((_, i) => Math.min(16, i + 1)),
+  )
+  const slots = rotation(
+    plan.cues,
+    plan.shots.map((s) => s.length),
+    117,
+  )
+  const seen = new Set<number>()
+  for (let frame = 0; frame < 72 * 30; frame++) {
+    const time = frame / 30
+    const current = formation(plan, time)
+      .filter((c) => c.opacity > 0.5)
+      .map((c) => routeAt(slots, c.id, time).index)
+    assert.equal(new Set(current).size, current.length)
+    current.forEach((id) => seen.add(id))
+  }
+  assert.equal(seen.size, 117)
+})
+
+test('reveal transitions control growth independently of cuts, empty sky and the route cap', () => {
+  const cues: Cue[] = [
+    { figure: 'wall', seconds: 2 },
+    { figure: 'clear', seconds: 1 },
+    { figure: 'eye', seconds: 2 },
+    { figure: 'star', seconds: 1 },
+    { figure: 'heart', seconds: 2 },
+    { figure: 'clock', seconds: 1 },
+    { figure: 'drift', seconds: 2 },
+  ]
+  const original = structuredClone(cues)
+  for (const [limit, requested, expected] of [
+    [6, 3, [1, 0, 2, 3, 6, 6, 6]],
+    [6, 1, [1, 0, 6, 6, 6, 6, 6]],
+    [4, 15, [1, 0, 2, 3, 4, 4, 4]],
+    [2, 15, [1, 0, 2, 2, 2, 2, 2]],
+  ] as const) {
+    const plan = arrange(cues, limit, undefined, true, requested)
+    assert.deepEqual(plan.cues, original)
+    assert.deepEqual(
+      cues.map(
+        (_, i) => formation(plan, startOf(cues, i)).filter((card) => card.opacity > 0.5).length,
+      ),
+      expected,
+    )
+    assert.equal(plan.reveal?.maximum, Math.min(5, limit - 1))
+  }
+  const fixed = arrange(cues, 6, undefined, false, 3)
+  assert.equal(fixed.reveal, null)
+  assert.ok(fixed.shots.every((s) => s.length === 6))
 })
 
 test('gradual reveal keeps existing routes, fades new ones in and lands exactly on each cut', () => {
@@ -139,6 +197,11 @@ test('a single figure can build up between empty skies without changing the edit
   assert.ok(active(4) > 1 && active(4) < 7)
   assert.equal(active(6), 7)
   assert.equal(active(7.5), 0)
+  const quick = arrange(cues, 7, undefined, true, 1)
+  assert.equal(quick.reveal?.maximum, plan.reveal?.maximum)
+  assert.deepEqual(quick.reveal?.counts, [1, 7])
+  assert.equal(quick.cues.length, 4)
+  assert.equal(startOf(quick.cues, quick.cues.length), 8)
   const single = arrange(cues, 1, undefined, true)
   assert.deepEqual(single.cues, cues)
   assert.equal(formation(single, 3).length, 1)
