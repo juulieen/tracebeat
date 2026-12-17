@@ -133,12 +133,14 @@ test('Strava ZIP reads only filtered GPS recordings offline and keeps the previo
   expect(requests).toEqual([])
 })
 
-test('can reach every batch and change filters without reopening the archive', async ({ page }) => {
+test('a single selection spans all pages and imports 1,000 routes from a Strava ZIP', async ({
+  page,
+}) => {
   const zip = new ZipWriter(new Uint8ArrayWriter(), { useWebWorkers: false })
   const csv = ['Activity Date,Activity Type,Filename']
-  for (let i = 1; i <= 121; i++) {
+  for (let i = 1; i <= 1002; i++) {
     const name = 'activities/' + i + '.gpx'
-    await zip.add(name, new Uint8ArrayReader(Buffer.from(gpx)))
+    await zip.add(name, new Uint8ArrayReader(Buffer.from(i === 2 ? '<gpx/>' : gpx)), { level: 0 })
     csv.push('2025-03-15,' + (i === 1 ? 'Hike' : 'Run') + ',' + name)
   }
   await zip.add('activities.csv', new Uint8ArrayReader(Buffer.from(csv.join('\n'))))
@@ -149,15 +151,98 @@ test('can reach every batch and change filters without reopening the archive', a
     mimeType: 'application/zip',
     buffer: Buffer.from(await zip.close()),
   })
-  await expect(modal.locator('.activities button')).toHaveCount(120)
+  const rows = modal.locator('.activities button')
+  await expect(rows).toHaveCount(48)
+  await expect(modal.getByText('Page 1 / 21')).toBeVisible()
+  await rows.first().click()
   await modal.getByRole('button', { name: 'Next' }).click()
-  await expect(modal.locator('.activities button')).toHaveCount(1)
-  await expect(modal.locator('.activities')).toContainText('Hike')
+  await expect(modal.getByText('Page 2 / 21')).toBeVisible()
+  await rows.first().click()
+  await expect(modal.getByRole('button', { name: 'Import (1000)' })).toBeEnabled()
   await modal.getByRole('button', { name: 'Previous' }).click()
-  await expect(modal.locator('.activities button')).toHaveCount(120)
-  await modal.getByRole('combobox', { name: 'Sport' }).selectOption('walk')
-  await expect(modal.locator('.activities button')).toHaveCount(1)
+  await expect(rows.first()).toHaveAttribute('aria-pressed', 'false')
+  await modal.getByRole('button', { name: 'Select all' }).click()
+  await modal.getByRole('button', { name: 'Clear all' }).click()
+  await expect(modal.getByRole('button', { name: 'Import (0)' })).toBeDisabled()
+  await modal.getByRole('button', { name: 'Select all' }).click()
+  await expect(modal.getByRole('button', { name: 'Import (1002)' })).toBeEnabled()
+  const sport = modal.getByRole('combobox', { name: 'Sport' })
+  await sport.selectOption('walk')
+  await expect(rows).toHaveCount(1)
+  await expect(rows.first()).toContainText('Hike')
   await expect(modal.getByRole('button', { name: 'Next' })).toHaveCount(0)
+  await sport.selectOption('run')
+  await expect(rows).toHaveCount(48)
+  await modal.getByRole('button', { name: 'Import (1001)' }).click()
+  await expect(page.locator('.routes + .fileinfo')).toContainText('1000 routes · Strava', {
+    timeout: 30000,
+  })
+  await expect(page.getByText(/1 file skipped/)).toBeVisible()
+  await expect(modal).toBeHidden()
+  const count = page.getByRole('spinbutton', { name: 'Route count on screen' })
+  await expect(count).toHaveValue('16')
+  await expect(count).toHaveAttribute('max', '1000')
+  await page.getByRole('slider', { name: 'Playhead' }).press('End')
+  await page.getByRole('button', { name: 'Choose routes' }).click()
+  const picker = page.getByRole('dialog', { name: 'Choose routes' })
+  await expect(picker.locator('.choices button')).toHaveCount(48)
+  await picker.locator('.choices button').first().click()
+  await picker.getByRole('button', { name: 'Next' }).click()
+  await picker.getByText('#49', { exact: true }).click()
+  await expect(picker.getByText('998 / 1000')).toBeVisible()
+  await picker.getByRole('button', { name: 'Apply' }).click()
+  await expect(count).toHaveAttribute('max', '998')
+  await expect(count).toHaveValue('16')
+})
+
+test('loose files are read progressively and cancelling restores the previous edit', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const read = File.prototype.arrayBuffer
+    File.prototype.arrayBuffer = async function () {
+      if (this.name === '17.gpx')
+        await new Promise<void>((resolve) =>
+          window.addEventListener('resume', () => resolve(), { once: true }),
+        )
+      return read.call(this)
+    }
+  })
+  await page.goto('/')
+  const files = Array.from({ length: 150 }, (_, i) => ({
+    name: i + 1 + '.gpx',
+    mimeType: 'application/gpx+xml',
+    buffer: Buffer.from(gpx),
+  }))
+  const input = page.getByLabel('Import GPX files', { exact: true })
+  const info = page.locator('.routes + .fileinfo')
+  const progress = page.getByRole('progressbar', { name: 'Importing routes' })
+  const video = page.getByRole('button', { name: 'Export', exact: true })
+  await expect(video).toBeEnabled()
+  await input.setInputFiles(files)
+  await expect(progress).toHaveAttribute('value', '16')
+  await expect(info).toContainText('16 routes')
+  await expect(video).toBeDisabled()
+  await page.getByRole('button', { name: 'Cancel' }).click()
+  await page.evaluate(() => window.dispatchEvent(new Event('resume')))
+  await expect(info).toContainText('24 routes · Demo')
+  await expect(progress).toBeHidden()
+  await expect(video).toBeEnabled()
+  await input.setInputFiles(files)
+  await expect(progress).toHaveAttribute('value', '16')
+  await expect(info).toContainText('16 routes')
+  await page.getByRole('button', { name: 'Play', exact: true }).click()
+  await expect(page.getByRole('slider', { name: 'Playhead' })).not.toHaveAttribute(
+    'aria-valuenow',
+    '0',
+  )
+  await page.evaluate(() => window.dispatchEvent(new Event('resume')))
+  await expect(progress).toHaveAttribute('value', '150')
+  await expect(info).toContainText('16 routes')
+  await page.getByRole('button', { name: 'Show all' }).click()
+  await expect(info).toContainText('150 routes')
+  await expect(video).toBeEnabled()
+  await expect(progress).toBeHidden()
 })
 
 test('the studio exports 117 original GPX tracks and cycles through 16 at a time', async ({
@@ -177,7 +262,7 @@ test('the studio exports 117 original GPX tracks and cycles through 16 at a time
     mimeType: 'application/zip',
     buffer: Buffer.from(await zip.close()),
   })
-  await expect(dialog.locator('.activities button')).toHaveCount(117)
+  await expect(dialog.locator('.activities button')).toHaveCount(48)
   // The studio loads its ZIP reader on demand. Once loaded, export and editing work offline.
   await context.setOffline(true)
   const batch = await download(page, 'Download GPX')

@@ -3,8 +3,9 @@ import { createRoot } from 'react-dom/client'
 import { ArrowUpRight, Download, Languages, LoaderCircle, RectangleVertical, X } from 'lucide-react'
 import { samples } from './demo.ts'
 import type { Route } from './routes.ts'
-import { maxRoutes } from './activities.ts'
-import { parseRecording } from './recording.ts'
+import { boundedCache } from './cache.ts'
+import { localRecordings, type ImportTracks } from './library.ts'
+import { useRouteImport } from './useRouteImport.ts'
 import {
   defaults,
   excerpt,
@@ -105,30 +106,34 @@ function App() {
     [plan, total],
   )
   const resolution = count <= 4 && total <= 32 ? 640 : count <= 32 ? 320 : 160
-  // Reuse the same canvases while dragging the count slider.
-  const rasterize = useMemo(() => {
-    const cache = new WeakMap<Route, ReturnType<typeof tile>>()
-    return (route: Route) => {
-      const cached = cache.get(route)
-      if (cached) return cached
-      const canvas = tile(route, style.color, style.distance, resolution)
-      cache.set(route, canvas)
-      return canvas
-    }
-  }, [resolution, style.color, style.distance])
-  const tiles = useMemo(
-    () => (image ? order.slice(0, total).map(rasterize) : []),
-    [order, total, image, rasterize],
+  // The first recording stays stable as a collection grows. Invalidate the
+  // cache on reset or replacement, and keep at most two tiles per slot.
+  const rasterize = useMemo(
+    () =>
+      boundedCache(
+        2 * count,
+        (route: Route) => tile(route, style.color, style.distance, resolution),
+        ({ canvas, glow }) => {
+          canvas.width = glow.width = 0
+        },
+      ),
+    [selection.routes[0], count, resolution, style.color, style.distance],
   )
+  const tileAt = useMemo(() => (index: number) => rasterize(order[index]), [order, rasterize])
   const credit = song?.credit
   const scene: Scene | null = useMemo(
     () =>
       image && music
-        ? { tiles, slots, plan, background: image, timing, style, music, credit }
+        ? { tileAt, slots, plan, background: image, timing, style, music, credit }
         : null,
-    [tiles, slots, plan, image, timing, style, music, credit],
+    [tileAt, slots, plan, image, timing, style, music, credit],
   )
   const player = usePlayer(scene, audio)
+  const importer = useRouteImport(selection, setSelection, setNotice, fr, player)
+  const importTracks: ImportTracks = (entries, collection) => {
+    rewind()
+    importer.start(entries, collection)
+  }
   const { index } = locate(cues, player.time)
   function goTo(next: number) {
     player.jump(startOf(cues, Math.max(0, next) % cues.length))
@@ -179,6 +184,7 @@ function App() {
     player.jump(0)
   }
   async function reset() {
+    importer.cancel()
     rewind()
     setSelection(initialSelection(samples))
     setLoading(true)
@@ -270,42 +276,15 @@ function App() {
     }
   }
   async function select(files: File[], kind: Kind) {
+    if (kind === 'routes') {
+      importTracks(localRecordings(files))
+      return
+    }
     rewind()
     setNotice('')
     setLoading(true)
     try {
-      if (kind === 'routes') {
-        const imported: Route[] = []
-        if (files.length > maxRoutes) {
-          setNotice(fr ? 'Sélectionne 120 fichiers maximum.' : 'Select up to 120 files.')
-          return
-        }
-        for (const file of files.sort((a, b) =>
-          a.name.localeCompare(b.name, 'en', { numeric: true }),
-        )) {
-          try {
-            imported.push(await parseRecording(file.name, file))
-          } catch {
-            continue
-          }
-        }
-        if (!imported.length) {
-          setNotice(
-            fr
-              ? 'Aucun parcours valide. Choisis des fichiers contenant au moins deux points distincts.'
-              : 'No routes found. Choose files with at least two distinct points.',
-          )
-          return
-        }
-        setSelection(initialSelection(imported))
-        const skipped = files.length - imported.length
-        if (skipped)
-          setNotice(
-            fr
-              ? skipped + ' fichier(s) ignoré(s), invalide(s) ou de plus de 20 Mo.'
-              : skipped + ' file(s) skipped. Invalid recording or larger than 20 MB.',
-          )
-      } else if (kind === 'background') {
+      if (kind === 'background') {
         const file = files[0],
           url = URL.createObjectURL(file)
         const video = file.type.startsWith('video/') || /\.(mp4|mov|webm)$/i.test(file.name)
@@ -334,7 +313,7 @@ function App() {
     }
   }
   async function download() {
-    if (!scene || !audio || busy) return
+    if (!scene || !audio || busy || importer.progress) return
     player.stop()
     setNotice('')
     setProgress(0)
@@ -385,7 +364,11 @@ function App() {
               GitHub
               <ArrowUpRight size={14} />
             </a>
-            <button className="export" onClick={download} disabled={!scene || !audio}>
+            <button
+              className="export"
+              onClick={download}
+              disabled={!scene || !audio || !!importer.progress}
+            >
               <Download size={17} strokeWidth={2.2} />
               {fr ? 'Exporter' : 'Export'}
             </button>
@@ -396,6 +379,12 @@ function App() {
             fr,
             selection,
             setSelection,
+            importTracks,
+            importProgress: importer.progress,
+            cancelImport: () => {
+              rewind()
+              importer.cancel()
+            },
             background,
             song,
             switchSong,

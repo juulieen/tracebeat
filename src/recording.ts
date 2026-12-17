@@ -1,4 +1,4 @@
-import { parseGpx, project, type Point } from './routes.ts'
+import { parseGpx, project, type Point, type Route } from './routes.ts'
 
 export const maxBytes = 20_000_000
 export const recording = /\.(gpx|tcx|fit)(\.gz)?$/i
@@ -102,15 +102,19 @@ async function decode(name: string, file: Blob) {
 }
 
 export async function parseRecording(name: string, file: Blob) {
-  const data = await decode(name, file)
+  return outline(await decode(name, file))
+}
+
+function outline(data: ArrayBuffer | Fix[][]) {
   if (data instanceof ArrayBuffer) return parseGpx(new TextDecoder().decode(data))
   return project(data.map((segment) => segment.map((fix) => fix.point)))
 }
 
 // Always go back to the original recording. The editor's normalized route
 // no longer contains geographic coordinates and has been simplified for display.
-export async function asGpx(name: string, file: Blob) {
+export async function asGpx(name: string, file: Blob, onOutline?: (route: Route) => void) {
   const data = await decode(name, file)
+  onOutline?.(outline(data))
   const type = 'application/gpx+xml'
   if (data instanceof ArrayBuffer) return new Blob([data], { type })
   const segments = data.map(

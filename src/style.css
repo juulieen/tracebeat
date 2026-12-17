@@ -1174,3 +1174,27 @@ progress {
     padding: 0 9px;
   }
 }
+.picker .pages {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  font-size: 12px;
+}
+.pages + .label {
+  margin-top: 12px;
+}
+.import-list .pages + .label {
+  margin-top: 0;
+}
+.route-progress {
+  display: grid;
+  gap: 7px;
+  padding: 2px 3px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.route-progress progress {
+  margin: 0;
+  height: 4px;
+  width: 100%;
+}

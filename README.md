@@ -52,17 +52,18 @@ Tracebeat staggers the swaps during transitions and keeps some routes in place a
 
 The app reads your files in browser memory. File import and video export require no account or upload. The shape of a route can still reveal a familiar place. Check it before sharing.
 
-Import up to 120 GPX, FIT or TCX files of 20 MB each, including gzip-compressed recordings.
+Select GPX, FIT or TCX files together, including gzip-compressed recordings. Tracebeat reads them one at a time and keeps a compact outline for each usable track. It prepares images for the current and upcoming routes as you play or seek. Each recording can be up to 20 MB before and after decompression.
 
 ## Strava
 
 [Open the GPX importer](https://juulieen.github.io/tracebeat/#gpx) in the studio. Tracebeat processes your files in the browser without calling the Strava API.
 
 1. **Get your recordings.** On Strava, go to [My Account](https://www.strava.com/account) → **Download your account** → **Get Started** → **Request download**. Strava emails you a link to the ZIP. For just one activity, use **⋯ → Export GPX** on its page. See [Strava’s export guide](https://support.strava.com/en-us/articles/15401919-how-do-i-export-my-strava-data).
-2. **Choose a batch.** Drop the unopened ZIP into **Import from Strava**. Filter by year and sport when the archive contains a matching `activities.csv`. Review the outlines, dates and distances. Each batch holds up to 120 routes. Use **Next** to see more. Unreadable files, activities without a usable track and recordings over 20 MB are skipped.
-3. **Save GPX or start a video.** The download button saves a single GPX or a ZIP of selected tracks. **Import** sends the selected outlines straight to the editor. With 117 routes selected, all 117 rotate through the edit with 16 on screen by default.
+2. **Choose your activities.** Drop the unopened ZIP into **Import from Strava**. Filter by year and sport when the archive contains a matching `activities.csv`. All matching activities are selected across pages. Only 48 previews load per page, so you can import the whole selection without browsing every page. Changing filters selects all matches again. The ZIP reader rejects archives containing more than 50,000 recording files.
+3. **Save GPX or start a video.** The download button saves a single GPX or a ZIP of selected tracks. **Import** opens the editor with the first 16 usable routes and reads the rest in the background. Unreadable, oversized and GPS-free recordings are skipped. Larger collections cycle through 16 spots by default. Change **On screen** to adjust the count.
+4. **Preview while loading.** During playback, new routes join when you pause or the video loops. **Cancel** restores your previous selection. Once the full selection is ready, you can choose individual routes and export the video. For very large collections, use a longer edit or narrow the selection so each route has time on screen.
 
-Original GPX files are preserved after decompression. FIT and TCX conversions use recorded coordinates, elevation and timestamps where available. Other sensor data is omitted from conversions. Original files may include health metrics and unmasked locations, even for private activities. Check them before sharing. Closing the picker releases the archive. **Reset** clears the imported outlines from the studio.
+Original GPX files are preserved after decompression. FIT and TCX conversions use recorded coordinates, elevation and timestamps where available. Other sensor data is omitted from conversions. Original files may include health metrics and unmasked locations, even for private activities. Check them before sharing. The archive is released when you dismiss the picker or when the import finishes or is cancelled. **Reset** clears the imported outlines from the studio.
 
 ## Run locally
 

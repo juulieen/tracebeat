@@ -96,3 +96,35 @@ export function parseGpx(xml: string): Route {
   }
   return project(segments)
 }
+
+// Quantize only the centered display coordinates. A pair takes four bytes
+// and is accurate to a fraction of a pixel even in a full-screen close-up.
+// Expand it only for a thumbnail or a route entering the animation.
+export function compactRoute({ km, paths }: Route): Route {
+  const scale = 32767
+  const separator = -32768
+  const data = new Int16Array(paths.reduce((length, path) => length + 2 * path.length + 1, 0))
+  let i = 0
+  for (const path of paths) {
+    for (const [x, y] of path) {
+      data[i++] = Math.round(x * scale)
+      data[i++] = Math.round(y * scale)
+    }
+    data[i++] = separator
+  }
+  return {
+    km,
+    get paths() {
+      const result: Point[][] = []
+      let path: Point[] = []
+      for (let j = 0; j < data.length;) {
+        const x = data[j++]
+        if (x === separator) {
+          result.push(path)
+          path = []
+        } else path.push([x / scale, data[j++] / scale])
+      }
+      return result
+    },
+  }
+}

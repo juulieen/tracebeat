@@ -15,6 +15,7 @@ import type { Style } from './scene.ts'
 import { figures, maxFigures, type Cue, type Figure, type Timing, type Mode } from './timing.ts'
 import { FigureIcon } from './Figures.tsx'
 import { RouteIcon } from './Timeline.tsx'
+import type { ImportTracks } from './library.ts'
 import { StravaImport } from './StravaImport.tsx'
 import { RouteSelection, type Selection } from './RouteSelection.tsx'
 import { samples } from './demo.ts'
@@ -88,6 +89,9 @@ type Props = {
   fr: boolean
   selection: Selection
   setSelection: (s: Selection) => void
+  importTracks: ImportTracks
+  importProgress: { done: number; total: number } | null
+  cancelImport: () => void
   background: Media
   song: Song | null
   switchSong: (track: Soundtrack) => void
@@ -108,6 +112,9 @@ export function Inspector({
   fr,
   selection,
   setSelection,
+  importTracks,
+  importProgress,
+  cancelImport,
   background,
   song,
   switchSong,
@@ -185,7 +192,30 @@ export function Inspector({
             }
             subtitle={fr ? 'Importer des GPX, FIT ou TCX' : 'Import GPX, FIT or TCX'}
           />
-          <StravaImport {...{ fr, stop, setSelection }} />
+          {importProgress && (
+            <div className="route-progress">
+              <div className="row">
+                <span>
+                  {fr ? 'Lecture' : 'Reading'} · {importProgress.done} / {importProgress.total}
+                </span>
+                {importProgress.done === importProgress.total ? (
+                  <button className="choose" onClick={stop}>
+                    {fr ? 'Voir tout' : 'Show all'}
+                  </button>
+                ) : (
+                  <button className="choose" onClick={cancelImport}>
+                    {fr ? 'Annuler' : 'Cancel'}
+                  </button>
+                )}
+              </div>
+              <progress
+                aria-label={fr ? 'Import des tracés' : 'Importing routes'}
+                max={importProgress.total}
+                value={importProgress.done}
+              />
+            </div>
+          )}
+          <StravaImport {...{ fr, stop, importTracks }} importing={!!importProgress} />
           <FileRow
             {...props}
             kind="background"
@@ -361,7 +391,7 @@ export function Inspector({
         )}
       </section>
       <section className="appearance">
-        <RouteSelection {...{ fr, selection, setSelection, stop }} />
+        <RouteSelection {...{ fr, selection, setSelection, stop }} importing={!!importProgress} />
         <div className="row">
           {fr ? 'Couleur' : 'Color'}
           <div className="swatches">

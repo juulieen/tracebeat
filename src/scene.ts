@@ -18,7 +18,7 @@ export type Scene = {
   background: Backdrop
   timing: Timing
   style: Style
-  tiles: ReturnType<typeof tile>[]
+  tileAt: (index: number) => ReturnType<typeof tile>
   plan: ReturnType<typeof arrange>
   slots: ReturnType<typeof rotation>
   music: Music
@@ -177,7 +177,7 @@ export function frameScale(
 }
 
 export function paint(ctx: CanvasRenderingContext2D, scene: Scene, time: number) {
-  const { tiles, plan, style, music } = scene
+  const { tileAt, plan, style, music } = scene
   ctx.save()
   ctx.scale(ctx.canvas.width / width, ctx.canvas.height / height)
   backdrop(ctx, scene, time)
@@ -199,8 +199,9 @@ export function paint(ctx: CanvasRenderingContext2D, scene: Scene, time: number)
   ctx.scale(fit, fit)
   for (const card of cards) {
     if (card.opacity <= 0.001) continue
-    const { index, dip } = routeAt(scene.slots, card.id, time)
-    const tile = tiles[index]
+    const { index, dip, upcoming } = routeAt(scene.slots, card.id, time)
+    const tile = tileAt(index)
+    if (upcoming !== undefined) tileAt(upcoming)
     const radius = Math.hypot(card.x, card.y)
     const sparkle = sample(music.light, time - 0.104 * radius)
     const ripple = sample(music.attack, time - 0.13 * radius)

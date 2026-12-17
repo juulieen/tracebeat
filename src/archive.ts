@@ -6,8 +6,9 @@ import {
   type FileEntry,
 } from '@zip.js/zip.js/index-native.js'
 import Papa from 'papaparse'
-import { matches, maxRoutes, type Sport } from './activities.ts'
-import { asGpx, maxBytes, parseRecording, recording } from './recording.ts'
+import { byName, localRecordings, type Collection, type Recording } from './library.ts'
+import { asGpx, maxBytes, recording } from './recording.ts'
+import { compactRoute } from './routes.ts'
 
 function key(value: string) {
   return value
@@ -86,39 +87,15 @@ async function extract(file: FileEntry, signal: AbortSignal) {
   return new Blob(chunks)
 }
 
-type Source = {
-  name: string
-  date: string
-  sport: string
-  read: (signal: AbortSignal) => Promise<Blob>
-}
-export type Collection = {
-  entries: Source[]
-  indexed: boolean
-  close: () => void
-}
-export type Activity = Source & { route: Awaited<ReturnType<typeof parseRecording>> }
-export type Page = { activities: Activity[]; skipped: number; next?: number }
-
-const order = new Intl.Collator('en', { numeric: true })
-const byName = (a: Source, b: Source) => order.compare(b.name, a.name)
 const isIndex = /(^|\/)activities\.csv$/i
 const inFolder = /(^|\/)activities\/[^/]+$/i
 
-// Keep the directory open only while the picker is in use. The original
+// The picker transfers the directory to the importer on apply. The original
 // recordings are decompressed one at a time, never the whole account export.
 export async function openCollection(files: File[], signal: AbortSignal): Promise<Collection> {
   const zip = files.find((file) => /\.zip$/i.test(file.name))
   if (!zip) {
-    const entries = files
-      .filter((file) => recording.test(file.name))
-      .map((file) => ({
-        name: file.name,
-        date: '',
-        sport: '',
-        read: async () => file,
-      }))
-      .sort(byName)
+    const entries = localRecordings(files).reverse()
     if (!entries.length) throw Error('Missing tracks')
     return { entries, indexed: false, close() {} }
   }
@@ -142,7 +119,7 @@ export async function openCollection(files: File[], signal: AbortSignal): Promis
     const hasFolder = tracks.some((f) => inFolder.test(f.filename))
     const entries = tracks
       .filter((f) => !hasFolder || inFolder.test(f.filename))
-      .map((file): Source => {
+      .map((file): Recording => {
         const name = file.filename.split('/').at(-1)!
         const meta = index?.get(name.toLowerCase())
         return {
@@ -152,7 +129,7 @@ export async function openCollection(files: File[], signal: AbortSignal): Promis
           read: (signal) => extract(file, signal),
         }
       })
-      .sort(byName)
+      .sort((a, b) => byName(b.name, a.name))
     return {
       entries,
       indexed: entries.some((e) => !!(e.date || e.sport)),
@@ -164,60 +141,47 @@ export async function openCollection(files: File[], signal: AbortSignal): Promis
   }
 }
 
-export async function readPage(
-  collection: Collection,
-  year: number,
-  sport: Sport,
-  offset: number,
-  signal: AbortSignal,
-  progress: (value: number) => void,
-) {
-  const list = collection.indexed
-    ? collection.entries.filter(
-        (entry) =>
-          (!year || entry.date.match(/\b(19|20)\d\d\b/)?.[0] === String(year)) &&
-          matches(sport, entry.sport),
-      )
-    : collection.entries
-  const page: Page = { activities: [], skipped: 0 }
-  for (let i = offset; i < list.length; i++) {
-    signal.throwIfAborted()
-    if (page.activities.length >= maxRoutes || page.skipped >= 500) {
-      page.next = i
-      break
-    }
-    const entry = list[i]
-    try {
-      const route = await parseRecording(entry.name, await entry.read(signal))
-      page.activities.push({ ...entry, route })
-    } catch {
-      signal.throwIfAborted()
-      page.skipped++
-    }
-    progress(i - offset + 1)
-  }
-  return page
-}
-
 export async function exportTracks(
-  tracks: Activity[],
+  tracks: Recording[],
   signal: AbortSignal,
   progress: (count: number) => void,
 ) {
   if (!tracks.length) throw Error('Select at least one track')
   const zip = new ZipWriter(new BlobWriter('application/zip'), { useWebWorkers: false })
+  let saved = 0
   for (const [i, entry] of tracks.entries()) {
     signal.throwIfAborted()
+    let blob: Blob
+    try {
+      // Validate unvisited pages from the same decoded data used for GPX.
+      blob = await asGpx(
+        entry.name,
+        await entry.read(signal),
+        entry.route
+          ? undefined
+          : (route) => {
+              entry.route = compactRoute(route)
+            },
+      )
+      signal.throwIfAborted()
+    } catch (error) {
+      signal.throwIfAborted()
+      if (entry.route) throw error
+      entry.route = null
+      progress(i + 1)
+      continue
+    }
+    saved++
     const base =
       entry.name
         .replace(recording, '')
         .replace(/[^a-zA-Z0-9_-]+/g, '-')
         .slice(0, 90) || 'track'
-    const name = String(i + 1).padStart(3, '0') + '-' + base + '.gpx'
-    const blob = await asGpx(entry.name, await entry.read(signal))
+    const name = String(saved).padStart(3, '0') + '-' + base + '.gpx'
     if (tracks.length === 1) return { name, blob }
     await zip.add(name, new BlobReader(blob), { signal })
     progress(i + 1)
   }
-  return { name: 'tracebeat-' + tracks.length + '-gpx.zip', blob: await zip.close() }
+  if (!saved) throw Error('No usable tracks')
+  return { name: 'tracebeat-' + saved + '-gpx.zip', blob: await zip.close() }
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowUpRight,
   Check,
@@ -9,45 +9,57 @@ import {
   X,
 } from 'lucide-react'
 import { RouteIcon } from './Timeline.tsx'
-import { initialSelection, type Selection } from './RouteSelection.tsx'
+import { PageNav, pageSize } from './PageNav.tsx'
 import type { Sport } from './activities.ts'
-import type { Collection, Page } from './archive.ts'
+import { filtered, scan, type Collection, type ImportTracks, type Recording } from './library.ts'
 
-type Props = { fr: boolean; stop: () => void; setSelection: (s: Selection) => void }
+type Props = { fr: boolean; stop: () => void; importTracks: ImportTracks; importing: boolean }
 const currentYear = new Date().getFullYear()
 const years = Array.from({ length: currentYear - 1969 }, (_, i) => currentYear - i)
 
-export function StravaImport({ fr, stop, setSelection }: Props) {
+export function StravaImport({ fr, stop, importTracks, importing }: Props) {
   const title = fr ? 'Importer depuis Strava' : 'Import from Strava'
   const dialog = useRef<HTMLDialogElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const [year, setYear] = useState(0)
   const [sport, setSport] = useState<Sport>('all')
-  const [offsets, setOffsets] = useState([0])
   const [collection, setCollection] = useState<Collection | null>(null)
-  const [page, setPage] = useState<Page | null>(null)
-  const [selected, setSelected] = useState(new Set<number>())
+  const owned = useRef<Collection | null>(null)
+  const [page, setPage] = useState(0)
+  const [excluded, setExcluded] = useState(new Set<Recording>())
   const [pending, setPending] = useState(false)
   const [status, setStatus] = useState('')
   const cancel = useRef<AbortController | null>(null)
-  const rows = page?.activities || []
-  const picks = rows.filter((_, i) => selected.has(i))
-  const all = picks.length === rows.length
-
+  const list = useMemo(
+    () => (collection ? filtered(collection, year, sport) : []),
+    [collection, year, sport],
+  )
+  const entries = useMemo(() => list.slice(page * pageSize, (page + 1) * pageSize), [list, page])
+  const choices = list.filter((entry) => entry.route !== null)
+  const picks = choices.filter((entry) => !excluded.has(entry))
+  const all = picks.length === choices.length
+  const skipped = list.length - choices.length
+  const rows = entries.filter((entry) => entry.route)
+  function resetFilter() {
+    setPage(0)
+    setExcluded(new Set())
+  }
   useEffect(() => {
     if (location.hash === '#gpx') dialog.current?.showModal()
-    return () => cancel.current?.abort()
+    return () => {
+      cancel.current?.abort()
+      owned.current?.close()
+    }
   }, [])
-  useEffect(() => () => collection?.close(), [collection])
 
   function clear() {
     cancel.current?.abort()
     setPending(false)
     setStatus('')
+    owned.current?.close()
+    owned.current = null
     setCollection(null)
-    setPage(null)
-    setSelected(new Set())
-    setOffsets([0])
+    resetFilter()
     setYear(0)
     setSport('all')
   }
@@ -65,7 +77,10 @@ export function StravaImport({ fr, stop, setSelection }: Props) {
       const { openCollection } = await import('./archive.ts')
       const data = await openCollection(files, signal)
       if (signal.aborted) data.close()
-      else setCollection(data)
+      else {
+        owned.current = data
+        setCollection(data)
+      }
     } catch {
       if (signal.aborted) return
       setStatus(
@@ -79,53 +94,34 @@ export function StravaImport({ fr, stop, setSelection }: Props) {
   useEffect(() => {
     if (!collection) return
     const signal = begin()
-    setPage(null)
-    setSelected(new Set())
-    import('./archive.ts')
-      .then(({ readPage }) =>
-        readPage(collection, year, sport, offsets.at(-1)!, signal, (n) => {
-          if (!signal.aborted) setStatus((fr ? 'Fichiers analysés · ' : 'Files checked · ') + n)
-        }),
-      )
-      .then((data) => {
+    scan(entries, signal, (n) => {
+      if (!signal.aborted)
+        setStatus((fr ? 'Aperçus · ' : 'Previews · ') + n + ' / ' + entries.length)
+    })
+      .then(() => {
         if (signal.aborted) return
-        setPage(data)
-        setSelected(new Set(data.activities.map((_, i) => i)))
-        const messages = []
-        if (!data.activities.length)
-          messages.push(fr ? 'Aucun tracé GPS trouvé.' : 'No GPS tracks found.')
-        if (data.skipped)
-          messages.push(
-            data.skipped +
-              (fr
-                ? data.skipped === 1
-                  ? ' activité ignorée.'
-                  : ' activités ignorées.'
-                : data.skipped === 1
-                  ? ' activity skipped.'
-                  : ' activities skipped.'),
-          )
-        setStatus(messages.join(' '))
+        setStatus('')
         setPending(false)
       })
       .catch(() => {
         if (signal.aborted) return
-        setStatus(
-          fr
-            ? 'Lecture interrompue. Réessaie avec un autre fichier.'
-            : 'Unable to read tracks. Try another file.',
-        )
+        setStatus(fr ? 'Lecture interrompue.' : 'Reading interrupted.')
         setPending(false)
       })
     return () => cancel.current?.abort()
-  }, [collection, year, sport, offsets, fr])
+  }, [collection, entries, fr])
 
   async function download() {
     const signal = begin()
     try {
       const { exportTracks } = await import('./archive.ts')
+      let lastUpdate = 0
       const { name, blob } = await exportTracks(picks, signal, (n) => {
-        if (!signal.aborted) setStatus('GPX · ' + n + ' / ' + picks.length)
+        const now = performance.now()
+        if (!signal.aborted && now - lastUpdate > 100) {
+          setStatus('GPX · ' + n + ' / ' + picks.length)
+          lastUpdate = now
+        }
       })
       if (signal.aborted) return
       const link = document.createElement('a')
@@ -146,14 +142,17 @@ export function StravaImport({ fr, stop, setSelection }: Props) {
     }
   }
   function apply() {
-    const routes = picks.map((a) => a.route)
-    setSelection({ ...initialSelection(routes), cycling: routes.length > 16, fromStrava: true })
+    if (!collection || pending || !picks.length) return
+    // The editor now owns the ZIP until the last selected recording is read.
+    owned.current = null
+    importTracks(picks, collection)
     dialog.current?.close()
   }
   return (
     <>
       <button
         className="from-strava choose"
+        disabled={importing}
         onClick={() => {
           stop()
           dialog.current?.showModal()
@@ -221,7 +220,7 @@ export function StravaImport({ fr, stop, setSelection }: Props) {
                   value={year}
                   onChange={(e) => {
                     setYear(Number(e.target.value))
-                    setOffsets([0])
+                    resetFilter()
                   }}
                 >
                   <option value={0}>{fr ? 'Toutes' : 'All years'}</option>
@@ -237,7 +236,7 @@ export function StravaImport({ fr, stop, setSelection }: Props) {
                   value={sport}
                   onChange={(e) => {
                     setSport(e.target.value as Sport)
-                    setOffsets([0])
+                    resetFilter()
                   }}
                 >
                   <option value="all">{fr ? 'Tous les sports' : 'All sports'}</option>
@@ -263,63 +262,73 @@ export function StravaImport({ fr, stop, setSelection }: Props) {
               </button>
             </div>
           )}
-          {status && <small role="status">{status}</small>}
-          {page && (page.next !== undefined || offsets.length > 1) && (
-            <div className="row">
-              <button
-                className="choose"
-                disabled={pending || offsets.length === 1}
-                onClick={() => setOffsets(offsets.slice(0, -1))}
-              >
-                {fr ? 'Précédent' : 'Previous'}
-              </button>
-              {fr ? 'Lot' : 'Batch'} {offsets.length}
-              <button
-                className="choose"
-                disabled={pending || page.next === undefined}
-                onClick={() => setOffsets([...offsets, page.next!])}
-              >
-                {fr ? 'Suivant' : 'Next'}
-              </button>
-            </div>
+          {(status || (collection && !pending && (skipped > 0 || !choices.length))) && (
+            <small role="status">
+              {status ||
+                (!choices.length
+                  ? fr
+                    ? 'Aucun tracé GPS trouvé.'
+                    : 'No GPS tracks found.'
+                  : skipped +
+                    (fr
+                      ? skipped === 1
+                        ? ' activité ignorée.'
+                        : ' activités ignorées.'
+                      : skipped === 1
+                        ? ' activity skipped.'
+                        : ' activities skipped.'))}
+            </small>
           )}
-          {rows.length > 0 && (
+          <PageNav fr={fr} page={page} total={list.length} change={setPage} disabled={pending} />
+          {!pending && !rows.length && choices.length > 0 && (
+            <small>
+              {fr ? 'Aucun tracé valide sur cette page.' : 'No valid tracks on this page.'}
+            </small>
+          )}
+          {choices.length > 0 && (
             <>
               <div className="label">
                 <strong>
-                  {picks.length} / {rows.length} {fr ? 'sélectionnés' : 'selected'}
+                  {picks.length} / {choices.length} {fr ? 'sélectionnés' : 'selected'}
                 </strong>
                 <button
                   disabled={pending}
                   className="choose"
-                  onClick={() => setSelected(all ? new Set() : new Set(rows.map((_, i) => i)))}
+                  onClick={() => setExcluded(all ? new Set(choices) : new Set())}
                 >
                   {all ? (fr ? 'Aucun' : 'Clear all') : fr ? 'Tous' : 'Select all'}
                 </button>
               </div>
-              <div className="activities">
-                {rows.map(({ route, date, sport, name }, i) => (
-                  <button
-                    key={i}
-                    disabled={pending}
-                    aria-pressed={selected.has(i)}
-                    onClick={() => {
-                      const next = new Set(selected)
-                      if (next.has(i)) next.delete(i)
-                      else next.add(i)
-                      setSelected(next)
-                    }}
-                  >
-                    <span>{selected.has(i) && <Check size={14} />}</span>
-                    <RouteIcon route={route} />
-                    <div>
-                      {sport || name}
-                      {(date || sport) && <small>{date || name}</small>}
-                    </div>
-                    {route.km.toFixed(2)} km
-                  </button>
-                ))}
-              </div>
+              {rows.length > 0 && (
+                <div className="activities" key={page}>
+                  {rows.map((entry, i) => {
+                    const { route, date, sport, name } = entry
+                    if (!route) return null
+                    const checked = !excluded.has(entry)
+                    return (
+                      <button
+                        key={i}
+                        disabled={pending}
+                        aria-pressed={checked}
+                        onClick={() => {
+                          const next = new Set(excluded)
+                          if (checked) next.add(entry)
+                          else next.delete(entry)
+                          setExcluded(next)
+                        }}
+                      >
+                        <span>{checked && <Check size={14} />}</span>
+                        <RouteIcon route={route} />
+                        <div>
+                          {sport || name}
+                          {(date || sport) && <small>{date || name}</small>}
+                        </div>
+                        {route.km.toFixed(2)} km
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
               <small>
                 {fr
                   ? 'Les GPX contiennent tes positions GPS réelles.'
@@ -333,7 +342,7 @@ export function StravaImport({ fr, stop, setSelection }: Props) {
             <button className="choose" onClick={clear}>
               {fr ? 'Retour' : 'Back'}
             </button>
-            {rows.length > 0 && (
+            {choices.length > 0 && (
               <>
                 <button
                   className="choose save-gpx"

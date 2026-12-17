@@ -145,3 +145,27 @@ test('a single figure can build up between empty skies without changing the edit
   const empty = arrange([cues[0]], 16, undefined, true)
   assert.ok(formation(empty, 0.5).every((card) => card.opacity === 0))
 })
+
+test('1,000 routes fit a default edit with 16 slots and bounded lookahead', () => {
+  for (const progressive of [false, true]) {
+    const plan = arrange(defaults.cues, 16, undefined, progressive)
+    const slots = rotation(
+      plan.cues,
+      plan.shots.map((shot) => shot.length),
+      1000,
+    )
+    const frames = Array(1000).fill(0)
+    for (let i = 0; i < 30 * 18; i++) {
+      const t = i / 30
+      for (const card of formation(plan, t)) {
+        // Match paint(), including the eye figure's brief blink.
+        if (card.opacity <= 0.001) continue
+        const { index, upcoming, dip } = routeAt(slots, card.id, t)
+        assert.ok(dip >= 0 && dip <= 1)
+        if (upcoming !== undefined) assert.ok(upcoming > index && upcoming < 1000)
+        frames[index]++
+      }
+    }
+    assert.ok(Math.min(...frames) >= 2)
+  }
+})

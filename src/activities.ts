@@ -1,4 +1,3 @@
-export const maxRoutes = 120
 export const sports = {
   run: ['Run', 'TrailRun'],
   bike: [

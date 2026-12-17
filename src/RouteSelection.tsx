@@ -1,13 +1,15 @@
 import { useRef, useState } from 'react'
 import { Check, ListChecks, X } from 'lucide-react'
 import type { Route } from './routes.ts'
+import { defaultVisible } from './library.ts'
+import { PageNav, pageSize } from './PageNav.tsx'
 import { RouteIcon } from './Timeline.tsx'
 
 export function initialSelection(routes: Route[]) {
   return {
     routes,
     order: routes,
-    count: Math.min(16, routes.length),
+    count: Math.min(defaultVisible, routes.length),
     progressive: false,
     cycling: false,
     fromStrava: false,
@@ -21,13 +23,15 @@ type Props = {
   selection: Selection
   setSelection: (selection: Selection) => void
   stop: () => void
+  importing?: boolean
 }
 
-export function RouteSelection({ fr, selection, setSelection, stop }: Props) {
+export function RouteSelection({ fr, selection, setSelection, stop, importing }: Props) {
   const { routes, order, count, cycling, poolSize, progressive } = selection
   const limit = cycling ? poolSize : routes.length
   const dialog = useRef<HTMLDialogElement>(null)
-  const [picked, setPicked] = useState<Route[] | null>(null)
+  const [picked, setPicked] = useState<Set<Route> | null>(null)
+  const [page, setPage] = useState(0)
   const [draft, setDraft] = useState<string | null>(null)
   const title = fr ? 'Choisir les tracés' : 'Choose routes'
   const [caption, label] = progressive
@@ -55,9 +59,11 @@ export function RouteSelection({ fr, selection, setSelection, stop }: Props) {
         <button
           className="choose"
           aria-label={title}
+          disabled={importing}
           onClick={() => {
             stop()
-            setPicked(order.slice(0, cycling ? poolSize : count))
+            setPage(0)
+            setPicked(new Set(order.slice(0, cycling ? poolSize : count)))
             dialog.current?.showModal()
           }}
         >
@@ -132,25 +138,28 @@ export function RouteSelection({ fr, selection, setSelection, stop }: Props) {
               <h2>
                 {title}{' '}
                 <small>
-                  {picked.length} / {routes.length}
+                  {picked.size} / {routes.length}
                 </small>
               </h2>
               <button aria-label={fr ? 'Fermer' : 'Close'} onClick={close}>
                 <X size={20} />
               </button>
             </div>
-            <div className="choices">
-              {routes.map((r, i) => {
-                const on = picked.includes(r)
+            <div className="choices" key={page}>
+              {routes.slice(page * pageSize, (page + 1) * pageSize).map((r, i) => {
+                const on = picked.has(r)
                 return (
                   <button
                     key={i}
                     aria-pressed={on}
-                    onClick={() =>
-                      setPicked(on ? picked.filter((route) => route !== r) : [...picked, r])
-                    }
+                    onClick={() => {
+                      const next = new Set(picked)
+                      if (on) next.delete(r)
+                      else next.add(r)
+                      setPicked(next)
+                    }}
                   >
-                    <span>#{i + 1}</span>
+                    <span>#{page * pageSize + i + 1}</span>
                     {on && <Check size={14} />}
                     <RouteIcon route={r} />
                     {r.km.toFixed(2)} km
@@ -158,31 +167,34 @@ export function RouteSelection({ fr, selection, setSelection, stop }: Props) {
                 )
               })}
             </div>
-            <div className="label">
-              <div className="row">
-                <button className="choose" onClick={() => setPicked(routes)}>
-                  {fr ? 'Tous' : 'Select all'}
-                </button>
-                <button className="choose" onClick={() => setPicked([])}>
-                  {fr ? 'Aucun' : 'Clear all'}
+            <div>
+              <PageNav fr={fr} page={page} total={routes.length} change={setPage} />
+              <div className="label">
+                <div className="row">
+                  <button className="choose" onClick={() => setPicked(new Set(routes))}>
+                    {fr ? 'Tous' : 'Select all'}
+                  </button>
+                  <button className="choose" onClick={() => setPicked(new Set())}>
+                    {fr ? 'Aucun' : 'Clear all'}
+                  </button>
+                </div>
+                <button
+                  className="export"
+                  disabled={!picked.size}
+                  onClick={() => {
+                    setSelection({
+                      ...selection,
+                      order: [...picked, ...routes.filter((r) => !picked.has(r))],
+                      cycling,
+                      poolSize: cycling ? picked.size : routes.length,
+                      count: cycling ? Math.min(count, picked.size) : picked.size,
+                    })
+                    close()
+                  }}
+                >
+                  {fr ? 'Appliquer' : 'Apply'}
                 </button>
               </div>
-              <button
-                className="export"
-                disabled={!picked.length}
-                onClick={() => {
-                  setSelection({
-                    ...selection,
-                    order: [...picked, ...routes.filter((r) => !picked.includes(r))],
-                    cycling,
-                    poolSize: cycling ? picked.length : routes.length,
-                    count: cycling ? Math.min(count, picked.length) : picked.length,
-                  })
-                  close()
-                }}
-              >
-                {fr ? 'Appliquer' : 'Apply'}
-              </button>
             </div>
           </>
         )}
