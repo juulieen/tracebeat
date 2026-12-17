@@ -236,6 +236,7 @@ test('local GPX, audio, video, style, seek and reset work in French', async ({
   await expect(page.getByRole('button', { name: 'Lecture', exact: true })).toBeVisible()
   await expect(page.locator('.routes polyline').first()).toHaveAttribute('points', '10,50 110,50')
   await page.getByLabel('Importer de la musique').setInputFiles('public/ridgeline.mp3')
+  await expect(page.locator('.song + .fileinfo')).toContainText('ridgeline.mp3')
   await expect(page.getByLabel('Copier le crédit musical')).toHaveCount(0)
   const automatic = page.getByRole('button', { name: 'Auto', exact: true })
   await expect(automatic).toHaveAttribute('aria-pressed', 'true')

@@ -2,7 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ArrowUpRight, Download, Languages, LoaderCircle, RectangleVertical, X } from 'lucide-react'
 import { samples } from './demo.ts'
-import { parseGpx, type Route } from './routes.ts'
+import type { Route } from './routes.ts'
+import { maxRoutes } from './activities.ts'
+import { parseRecording } from './recording.ts'
 import {
   defaults,
   excerpt,
@@ -169,6 +171,7 @@ function App() {
   }
   async function reset() {
     rewind()
+    setSelection(initialSelection(samples))
     setLoading(true)
     setNotice('')
     try {
@@ -176,7 +179,12 @@ function App() {
       setImage(photo)
       setBackground(original)
       setSong(soundtrack)
-      setSelection(initialSelection(samples))
+      if (selection.fromStrava)
+        setNotice(
+          fr
+            ? 'Tracés Strava effacés de cette session.'
+            : 'Strava routes cleared from this session.',
+        )
       setTiming(defaults)
       setMode('adaptive')
       setStyle(visual)
@@ -259,16 +267,15 @@ function App() {
     try {
       if (kind === 'routes') {
         const imported: Route[] = []
-        if (files.length > 120) {
-          setNotice(fr ? 'Sélectionne 120 GPX maximum.' : 'Select up to 120 GPX files.')
+        if (files.length > maxRoutes) {
+          setNotice(fr ? 'Sélectionne 120 fichiers maximum.' : 'Select up to 120 files.')
           return
         }
         for (const file of files.sort((a, b) =>
           a.name.localeCompare(b.name, 'en', { numeric: true }),
         )) {
-          if (file.size > 20_000_000) continue
           try {
-            imported.push(parseGpx(await file.text()))
+            imported.push(await parseRecording(file.name, file))
           } catch {
             continue
           }
@@ -276,8 +283,8 @@ function App() {
         if (!imported.length) {
           setNotice(
             fr
-              ? 'Aucun parcours valide. Choisis des GPX contenant au moins deux points distincts.'
-              : 'No routes found. Choose GPX files with at least two distinct points.',
+              ? 'Aucun parcours valide. Choisis des fichiers contenant au moins deux points distincts.'
+              : 'No routes found. Choose files with at least two distinct points.',
           )
           return
         }
@@ -287,7 +294,7 @@ function App() {
           setNotice(
             fr
               ? skipped + ' fichier(s) ignoré(s), invalide(s) ou de plus de 20 Mo.'
-              : skipped + ' file(s) skipped. Invalid GPX or larger than 20 MB.',
+              : skipped + ' file(s) skipped. Invalid recording or larger than 20 MB.',
           )
       } else if (kind === 'background') {
         const file = files[0],

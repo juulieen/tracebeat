@@ -9,6 +9,7 @@ export function initialSelection(routes: Route[]) {
     order: routes,
     count: Math.min(16, routes.length),
     cycling: false,
+    fromStrava: false,
     poolSize: routes.length,
   }
 }
@@ -157,7 +158,7 @@ export function RouteSelection({ fr, selection, setSelection, stop }: Props) {
                 disabled={!picked.length}
                 onClick={() => {
                   setSelection({
-                    routes,
+                    ...selection,
                     order: [...picked, ...routes.filter((r) => !picked.includes(r))],
                     cycling,
                     poolSize: cycling ? picked.length : routes.length,

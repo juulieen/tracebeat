@@ -1002,3 +1002,166 @@ progress {
 .expanded .film {
   height: min(100cqh, 177.777cqw);
 }
+.from-strava {
+  justify-self: start;
+  min-height: 24px;
+  margin: -3px 0 0 3px;
+}
+.strava-import {
+  width: min(475px, 94vw);
+}
+.strava-import[open] {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.strava-import[open]:has(.import-list) {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.strava-import a {
+  display: inline;
+  color: #ff9974;
+  white-space: normal;
+}
+.strava-import a svg {
+  display: inline;
+  vertical-align: middle;
+}
+.import-body,
+.import-list {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+  min-height: 0;
+  overflow: auto;
+  padding: 3px;
+}
+.import-body p,
+.import-body small,
+.import-list small {
+  margin: 0;
+  line-height: 1.55;
+  font-size: 13px;
+  color: #c7c7d0;
+}
+.import-body small,
+.import-list small {
+  font-size: 12px;
+  color: var(--muted);
+}
+.filters {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.filters label {
+  display: grid;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--muted);
+  min-width: 0;
+}
+.filters select {
+  color: var(--text);
+  background: var(--control);
+  padding: 8px;
+  border-radius: 8px;
+  border: 1px solid #47474a;
+  height: 39px;
+  width: 100%;
+  font-size: 13px;
+}
+.zip-drop {
+  border-radius: 10px;
+  background: #242022;
+  border: 1px dashed #9a5d44;
+  padding: 20px 8px;
+  flex-direction: column;
+}
+.zip-drop:hover {
+  background: #332520;
+}
+.zip-drop svg,
+.activities svg {
+  color: var(--accent);
+}
+.activities {
+  display: grid;
+  gap: 6px;
+  overflow: auto;
+  scrollbar-width: thin;
+  padding: 4px;
+}
+.activities button {
+  display: grid;
+  grid-template-columns: 18px 48px minmax(0, 1fr) auto;
+  padding: 8px;
+  text-align: left;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  border-radius: 9px;
+  background: var(--control);
+  border: 1px solid transparent;
+}
+.activities button:hover {
+  border-color: #786361;
+}
+.activities span {
+  width: 17px;
+  height: 17px;
+  border: 1px solid #666;
+  border-radius: 5px;
+  display: grid;
+  place-items: center;
+}
+.activities button[aria-pressed='true'] span {
+  background: var(--accent);
+  border-color: transparent;
+}
+.activities span svg {
+  color: #140a08;
+}
+.activities div,
+.activities small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.activities small {
+  margin-top: 4px;
+}
+
+.import-list > :not(.activities) {
+  flex-shrink: 0;
+}
+.import-list .activities {
+  min-height: 78px;
+}
+.import-list strong {
+  font-size: 13px;
+}
+.import-actions .save-gpx {
+  margin-left: auto;
+  margin-right: 12px;
+  min-height: 37px;
+  padding: 0 12px;
+  border-radius: 8px;
+  background: var(--control);
+  color: var(--text);
+}
+.import-actions .save-gpx:hover {
+  background: #39393e;
+}
+@media (max-width: 480px) {
+  .strava-import[open] {
+    padding: 14px;
+    gap: 12px;
+    max-height: 92dvh;
+  }
+  .import-actions .save-gpx {
+    padding: 0 7px;
+    margin-right: 7px;
+  }
+  .import-actions .export {
+    font-size: 12px;
+    padding: 0 9px;
+  }
+}

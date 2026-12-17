@@ -10,7 +10,7 @@ Three bass hits draw a star, a grid and a spiral above the mountains. Four secon
 
 ## Make your own
 
-1. **Choose your routes.** Import GPX files or try the 24 fictional demo routes. Tracebeat starts with up to 16. In **Routes**, drag **Count** or type a number. Use **Choose** to pick individual routes by their outline and distance.
+1. **Choose your routes.** Import GPX, FIT or TCX files, [bring in your Strava activities](#strava) or try the 24 fictional demo routes. Tracebeat starts with up to 16. In **Routes**, drag **Count** or type a number. Use **Choose** to pick individual routes by their outline and distance.
 2. **Pick a backdrop.** Drop a photo or video onto the second media tile. The editor center-crops it to 9:16. Adjust the height and size to fit the sky. Turn off Nightfall to preserve your original lighting.
 3. **Choose the soundtrack.** Switch between the three [demo tracks](#about-the-demo) below the music tile, or drop your own song onto the tile and set the start of your excerpt. The backdrop is muted. To use its audio, select the same video in Music if your browser can decode it. Short files loop.
 4. **Choose a mode.** **Auto** generates a new sequence for the selected excerpt. Try switching to Ridgeline and watch where the burst lands. **Sync cuts** keeps your figures and moves cuts to nearby accents. **Manual** keeps both figures and timings. You can try Auto and return to your manual edit.
@@ -44,9 +44,25 @@ Tracebeat staggers the swaps during transitions and keeps some routes in place a
 
 [GPX parsing](src/routes.ts) preserves segment breaks, sums great-circle distances within each segment and projects routes onto a local plane. A short run and an ultra can fill the same space. The distance shown can differ from a watch's summary.
 
-The app reads your files in browser memory. No account, upload, analytics or remote rendering. The shape of a route can still reveal a familiar place. Check it before sharing.
+The app reads your files in browser memory. File import and video export require no account or upload. The shape of a route can still reveal a familiar place. Check it before sharing.
 
-Import up to 120 GPX files of 20 MB each. Unpack archives and convert FIT or TCX files to GPX first.
+Import up to 120 GPX, FIT or TCX files of 20 MB each, including gzip-compressed recordings.
+
+## Strava
+
+[Open the GPX importer](https://juulieen.github.io/tracebeat/#gpx) in the studio or use the offline extension. Both work with files you choose and make zero calls to the Strava API.
+
+1. **Get your recordings.** On Strava, go to [My Account](https://www.strava.com/account) → **Download your account** → **Get Started** → **Request download**. Strava emails you a link to the ZIP. For just one activity, use **⋯ → Export GPX** on its page. See [Strava’s export guide](https://support.strava.com/en-us/articles/15401919-how-do-i-export-my-strava-data).
+2. **Choose a batch.** Drop the unopened ZIP into **Import from Strava**. Filter by year and sport when the archive contains a matching `activities.csv`. Review the outlines, dates and distances. Each batch holds up to 120 routes. Use **Next** to see more. Unreadable files, activities without a usable track and recordings over 20 MB are skipped.
+3. **Save GPX or start a video.** The download button saves a single GPX or a ZIP of selected tracks. **Import** sends the selected outlines straight to the editor. With 117 routes selected, all 117 rotate through the edit with 16 on screen by default.
+
+Original GPX files are preserved after decompression. FIT and TCX conversions use recorded coordinates, elevation and timestamps where available. Other sensor data is omitted from conversions. Original files may include health metrics and unmasked locations, even for private activities. Check them before sharing. Closing the picker releases the archive. **Reset** clears the imported outlines from the studio.
+
+### Offline Chrome extension
+
+[Download Tracebeat GPX](https://juulieen.github.io/tracebeat/tracebeat-extension.zip) and unzip it. Open `chrome://extensions`, enable **Developer mode** and choose **Load unpacked**. Select the folder containing `manifest.json`. Click the Tracebeat icon to open the importer and studio in a local tab. See [Chrome’s installation guide](https://developer.chrome.com/docs/extensions/get-started/tutorial/hello-world#load-unpacked).
+
+The [extension](extension/) requests no site permissions. It cannot read your Strava pages or cookies. You initiate the official export on Strava. [Strava’s terms](https://www.strava.com/legal/terms) prohibit automated collection from the site, including through extensions.
 
 ## Run locally
 
@@ -57,7 +73,7 @@ npm ci
 npm run dev
 ```
 
-`npm test` runs the geometry, audio and timing tests. For the full video checks, install Google Chrome, FFmpeg and FFprobe, then run `npm run build` and `npm run test:e2e`. The latter saves the rendered demo in `renders/tracebeat.mp4`.
+`npm test` runs the geometry, audio and timing tests. `npm run build` generates the site, an unpacked extension in `dist-extension/` and the downloadable ZIP. For the full checks, install Google Chrome, FFmpeg and FFprobe, then run `npx playwright install chromium --no-shell` and `npm run test:e2e` after building. The latter saves the rendered demo in `renders/tracebeat.mp4`.
 
 ## About the demo
 

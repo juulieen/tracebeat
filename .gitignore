@@ -10,3 +10,13 @@ renders/
 *.webm
 .env*
 .DS_Store
+
+# Local activity archives
+*.zip
+*.fit.gz
+*.gpx.gz
+*.tcx.gz
+activities.csv
+
+dist-extension/
+strava.env

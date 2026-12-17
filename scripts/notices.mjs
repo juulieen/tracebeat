@@ -21,6 +21,9 @@ notices.push(
   (await readFile('node_modules/fft.js/README.md', 'utf8')).split('#### LICENSE').at(-1),
 )
 for (const name of [
+  '@zip.js/zip.js',
+  'papaparse',
+  'fit-file-parser',
   'react',
   'react-dom',
   'scheduler',

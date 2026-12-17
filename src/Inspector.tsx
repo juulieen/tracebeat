@@ -15,6 +15,7 @@ import type { Style } from './scene.ts'
 import { figures, maxFigures, type Cue, type Figure, type Timing, type Mode } from './timing.ts'
 import { FigureIcon } from './Figures.tsx'
 import { RouteIcon } from './Timeline.tsx'
+import { StravaImport } from './StravaImport.tsx'
 import { RouteSelection, type Selection } from './RouteSelection.tsx'
 import { samples } from './demo.ts'
 import { soundtracks, type Song, type Soundtrack } from './soundtracks.ts'
@@ -172,7 +173,7 @@ export function Inspector({
           <FileRow
             {...props}
             kind="routes"
-            accept=".gpx"
+            accept=".gpx,.tcx,.fit,.gz"
             icon={<RouteIcon route={selection.order[0]} />}
             title={
               routes.length +
@@ -180,10 +181,11 @@ export function Inspector({
               (fr
                 ? 'tracé' + (routes.length > 1 ? 's' : '')
                 : 'route' + (routes.length > 1 ? 's' : '')) +
-              (demo ? (fr ? ' de démo' : ' · Demo') : '')
+              (demo ? (fr ? ' de démo' : ' · Demo') : selection.fromStrava ? ' · Strava' : '')
             }
-            subtitle={fr ? 'Importer des fichiers GPX' : 'Import GPX files'}
+            subtitle={fr ? 'Importer des GPX, FIT ou TCX' : 'Import GPX, FIT or TCX'}
           />
+          <StravaImport {...{ fr, stop, setSelection }} />
           <FileRow
             {...props}
             kind="background"
