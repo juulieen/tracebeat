@@ -21,6 +21,44 @@ function averages(data: Float32Array) {
   }
 }
 
+// Compare the first 100 ms of each audible attack across the eight octaves.
+// Normalizing the spectrum lets a quieter answer match the opening note.
+export function repeatedAccents(times: number[], bands: Float32Array[]) {
+  const frames = times.map((time) => Math.round(time * hz))
+  const spectra = frames.map((start) => {
+    const profile = bands.map((band) => {
+      let sum = 0
+      for (let i = start; i < Math.min(start + 10, band.length); i++) sum += band[i]
+      return Math.sqrt(sum)
+    })
+    const norm = Math.hypot(...profile) || 1
+    return profile.map((v) => v / norm)
+  })
+  const similar = (a: number, b: number) =>
+    spectra[a].reduce((dot, v, k) => dot + v * spectra[b][k], 0) >= 0.94
+  const phrases: number[][] = []
+  for (let i = 0; i + 2 < times.length;) {
+    const gap = frames[i + 1] - frames[i]
+    let end = i + 1
+    // Measure each run locally. Compare with the first sound as well as
+    // its neighbour to prevent a gradually changing timbre from drifting.
+    while (
+      gap >= 0.6 * hz &&
+      gap <= 1.5 * hz &&
+      end < times.length &&
+      Math.abs(frames[end] - frames[end - 1] - gap) <= 0.12 * gap &&
+      similar(i, end) &&
+      similar(end - 1, end)
+    )
+      end++
+    // A long, continuous beat is accompaniment. Keep it as pulses instead
+    // of filling the entire edit with alternating cuts.
+    if (end - i >= 3 && end - i <= 8) phrases.push(times.slice(i, end))
+    i = end - i >= 3 ? end : i + 1
+  }
+  return phrases
+}
+
 export function structure(
   level: Float32Array,
   bass: Float32Array,

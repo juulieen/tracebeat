@@ -2,6 +2,11 @@ import { checkVideo } from './check-video.ts'
 import { expect, test } from '@playwright/test'
 import { mkdir } from 'node:fs/promises'
 
+const starts = [
+  0, 1.18, 1.92, 2.68, 3.42, 4.57, 6.44, 7.2, 7.95, 8.69, 11.32, 12.41, 13.19, 13.91, 14.69, 15.62,
+  17.3,
+]
+
 test('the demo plays, seeks by figure and exports with no network uploads', async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', (err) => errors.push(err.message))
@@ -29,8 +34,11 @@ test('the demo plays, seeks by figure and exports with no network uploads', asyn
   await page.keyboard.press('ArrowRight')
   await expect(page.locator('.counter')).toContainText('Star')
   const snapshots = []
-  const starts = [0, 2.68, 4.57, 6.44, 8.69, 11.32, 13.91, 15.62, 17.3]
   await expect(page.locator('.strip div')).toHaveCount(starts.length)
+  const figures = await page.locator('.strip div span').allTextContents()
+  expect(figures.slice(0, 5)).toEqual(['Eye', 'Star', 'Eye', 'Star', 'Eye'])
+  expect(figures.slice(6, 10)).toEqual(['Grid', 'Spiral', 'Grid', 'Spiral'])
+  expect(figures.slice(11, 15)).toEqual(['Wings', 'Heart', 'Wings', 'Heart'])
   for (let i = 1; i < starts.length; i++) {
     if (i > 1) await page.keyboard.press('ArrowRight')
     const time = Number(
@@ -341,7 +349,7 @@ test('Auto recomposes for the excerpt while a manual edit survives auditioning a
   const manual = page.getByRole('button', { name: 'Manual', exact: true })
   const first = page.getByRole('combobox', { name: 'Figure' })
   await expect(auto).toHaveAttribute('aria-pressed', 'true')
-  await expect(shapes).toHaveCount(9)
+  await expect(shapes).toHaveCount(starts.length)
   await expect(first).toHaveValue('eye')
   await page.getByRole('button', { name: 'Ridgeline', exact: true }).click()
   await expect(shapes).toHaveCount(10)
@@ -351,7 +359,7 @@ test('Auto recomposes for the excerpt while a manual edit survives auditioning a
   const before = await shapes.evaluateAll((nodes) => nodes.map((n) => n.getAttribute('title')))
   await auto.click()
   await page.getByRole('button', { name: 'Monkeys Spinning Monkeys', exact: true }).click()
-  await expect(shapes).toHaveCount(9)
+  await expect(shapes).toHaveCount(starts.length)
   await manual.click()
   expect(await shapes.evaluateAll((nodes) => nodes.map((n) => n.getAttribute('title')))).toEqual(
     before,

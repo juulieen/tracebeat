@@ -12,7 +12,7 @@ import {
   RotateCcw,
 } from 'lucide-react'
 import type { Style } from './scene.ts'
-import { figures, type Cue, type Figure, type Timing, type Mode } from './timing.ts'
+import { figures, maxFigures, type Cue, type Figure, type Timing, type Mode } from './timing.ts'
 import { FigureIcon } from './Figures.tsx'
 import { RouteIcon } from './Timeline.tsx'
 import { RouteSelection, type Selection } from './RouteSelection.tsx'
@@ -238,7 +238,7 @@ export function Inspector({
             </button>
             <button
               title={fr ? 'Ajouter une figure' : 'Add figure'}
-              disabled={cues.length === 12}
+              disabled={cues.length >= maxFigures}
               onClick={insert}
             >
               <Plus size={18} />

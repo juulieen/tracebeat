@@ -1,6 +1,6 @@
 import type { Music } from './music.ts'
 import { hz, type Moment } from './structure.ts'
-import type { Cue, Figure } from './timing.ts'
+import { maxFigures, startOf, type Cue, type Figure } from './timing.ts'
 
 function mean(data: Float32Array, from: number, to: number) {
   const start = Math.max(0, Math.round(from * hz))
@@ -25,7 +25,11 @@ function boundaries(music: Music, duration: number) {
   nodes.unshift(edge(0))
   nodes.push(edge(duration))
   const last = nodes.length - 1
-  const best = Array.from({ length: 13 }, () => new Float64Array(nodes.length).fill(-Infinity))
+  // Reserve space for short repeated phrases between the main cuts.
+  const limit = Math.max(12, minimum)
+  const best = Array.from({ length: limit + 1 }, () =>
+    new Float64Array(nodes.length).fill(-Infinity),
+  )
   const prev = best.map(() => new Int32Array(nodes.length))
   best[0][0] = 0
   for (let j = 1; j <= last; j++) {
@@ -38,7 +42,7 @@ function boundaries(music: Music, duration: number) {
       const long = Math.max(0, gap - (4.2 - 3 * energy))
       const short = Math.max(0, 1.95 - gap)
       const score = nodes[j].score - 0.73 - 0.27 * short ** 2 - 0.24 * energy * long ** 2
-      for (let n = 1; n <= 12; n++) {
+      for (let n = 1; n <= limit; n++) {
         const value = best[n - 1][i] + score
         if (value > best[n][j]) {
           best[n][j] = value
@@ -48,7 +52,7 @@ function boundaries(music: Music, duration: number) {
     }
   }
   let n = 1
-  for (let k = 2; k <= 12; k++) if (best[k][last] > best[n][last]) n = k
+  for (let k = 2; k <= limit; k++) if (best[k][last] > best[n][last]) n = k
   const cuts = [nodes[last]]
   for (let i = last; n > 0; n--) {
     i = prev[n][i]
@@ -108,5 +112,47 @@ export function compose(music: Music, duration: number): Cue[] {
     else figure = choose('eye', 'heart', 'drift', 'glass')
     cues.push({ figure, seconds })
   }
-  return cues
+  return answerPhrases(cues, music.phrases)
+}
+
+// Keep the main cuts and fill the gaps in a repeated phrase with the same
+// two alternating poses. Add the entire response or none of it so the rhythm
+// never drops a note halfway through a phrase.
+function answerPhrases(cues: Cue[], phrases: number[][]) {
+  if (!phrases.length) return cues
+  const ms = (seconds: number) => Math.round(seconds * 1000)
+  const duration = ms(startOf(cues, cues.length))
+  const shots = cues.map(({ figure }, i) => ({ time: ms(startOf(cues, i)), figure }))
+  for (const phrase of phrases) {
+    // Let the opening pose carry a pickup too early for a cut of its own.
+    const times = phrase.map((t) => (t < 0.5 ? 0 : ms(t)))
+    const first = times[0],
+      last = times.at(-1)!
+    if (duration - last < 500) continue
+    const nearby = shots.filter((s) => s.time > first - 500 && s.time < last + 500)
+    if (shots.length + times.length - nearby.length > maxFigures) continue
+    if (nearby.some((s) => !times.includes(s.time))) continue
+    const fixed = times.map((time) => nearby.find((s) => s.time === time)?.figure)
+    // The climax can stand in for one response, but must never repeat.
+    const pair = [0, 1].map((side) => fixed.find((f, i) => i % 2 === side && f && f !== 'burst'))
+    const before = shots.findLast((s) => s.time < first)
+    const after = shots.find((s) => s.time > last)
+    const choices: Figure[] = ['heart', 'wall', 'eye', 'star', 'wings']
+    for (const i of [0, 1]) {
+      pair[i] ??= choices.find(
+        (f) => !pair.includes(f) && f !== before?.figure && f !== after?.figure,
+      )
+    }
+    const poses = fixed.map((f, i) => f ?? pair[i % 2]!)
+    if (poses[0] === before?.figure || poses.at(-1) === after?.figure) continue
+    if (poses.some((f, i) => f === poses[i - 1])) continue
+    for (const [i, time] of times.entries()) {
+      if (!fixed[i]) shots.push({ time, figure: poses[i] })
+    }
+    shots.sort((a, b) => a.time - b.time)
+  }
+  return shots.map(({ figure, time }, i) => ({
+    figure,
+    seconds: ((shots[i + 1]?.time ?? duration) - time) / 1000,
+  }))
 }

@@ -13,6 +13,7 @@ export const figures = {
   clear: ['Empty sky', 'Ciel vide'],
 } as const
 export type Figure = keyof typeof figures
+export const maxFigures = 24
 export type Cue = { figure: Figure; seconds: number }
 export type Timing = { cues: Cue[]; start: number }
 export type Mode = 'adaptive' | 'sync' | 'manual'

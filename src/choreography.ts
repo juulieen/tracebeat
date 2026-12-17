@@ -33,10 +33,14 @@ export function arrange(cues: Cue[], count: number, music?: Music) {
   for (const [i, { figure, seconds }] of cues.entries()) {
     const start = startOf(cues, i)
     const span = seconds - travelTime(cues, i, music)
-    // A very short or quiet shot only plays part of a gesture. Use the same
-    // endpoint for matching routes and drawing the transition.
+    // Keep a quick repeat from squeezing a whole blink or spin into half a
+    // second. Use the same endpoint for matching and drawing the transition.
     const reach = music
-      ? min(1, (sample(music.motion, start + span) - sample(music.motion, start)) / 0.62)
+      ? min(
+          1,
+          figure === 'burst' ? 1 : span / 1.2,
+          (sample(music.motion, start + span) - sample(music.motion, start)) / 0.62,
+        )
       : 1
     const tracks = fit(layout(figure, count).map<Track>((track) => (t) => track(t * reach)))
     const previous = shots.at(-1)

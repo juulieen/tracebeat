@@ -5,7 +5,7 @@ import { compose } from '../src/compose.ts'
 import { arrange, formation } from '../src/choreography.ts'
 import { frameScale, height, width } from '../src/scene.ts'
 import { routeAt, rotation, travelTime } from '../src/rotation.ts'
-import { startOf, type Cue } from '../src/timing.ts'
+import { maxFigures, startOf, type Cue } from '../src/timing.ts'
 
 const rate = 12000
 const tone = (t: number, hz = 330) => Math.sin(2 * Math.PI * hz * t)
@@ -116,10 +116,54 @@ test('sustained changes in timbre can drive cuts even at a constant level', () =
   assert.ok(!score.some((c) => c.figure === 'burst'))
 })
 
+function playNotes(times: number[], pitches: number[]) {
+  return sound((t) => {
+    const i = times.findIndex((at) => t >= at && t < at + 0.25)
+    const bed = 0.15 * tone(t, 180)
+    if (i < 0) return bed
+    const dt = t - times[i]
+    return bed + tone(dt, pitches[i % pitches.length]) * Math.exp(-6 * dt) * (i % 2 ? 0.54 : 0.8)
+  }, 9)
+}
+
+test('a repeated sound gets a cut at each return despite small shifts in time and gain', () => {
+  const times = [1.21, 1.93, 2.69, 3.4]
+  const music = playNotes(times, [330])
+  assert.deepEqual(music.phrases, [times])
+  const cues = compose(music, 9)
+  const starts = cues.map((_, i) => startOf(cues, i))
+  const poses = times.map((t) => cues[starts.indexOf(t)].figure)
+  assert.notEqual(poses[0], poses[1])
+  assert.deepEqual(poses.slice(2), poses.slice(0, 2))
+  for (const t of times) assert.equal(travelTime(cues, starts.indexOf(t) - 1, music), 0.24)
+  assert.equal(startOf(cues, cues.length), 9)
+  assert.deepEqual(playNotes(times, [330, 2640]).phrases, [])
+})
+
+test('different phrases keep their own timing and share a single climax', () => {
+  const first = [0.92, 1.57, 2.23, 2.92]
+  const second = [4.55, 5.55, 6.53, 7.53]
+  const music = playNotes([...first, ...second], [86])
+  assert.deepEqual(music.phrases, [first, second])
+  const cues = compose(music, 9)
+  assert.deepEqual(
+    cues.map((_, i) => startOf(cues, i)),
+    [0, ...first, ...second],
+  )
+  assert.equal(cues.filter((c) => c.figure === 'burst').length, 1)
+  assert.ok(cues.every((c) => c.seconds >= 0.5))
+})
+
+test('a continuous backing rhythm does not become an endless sequence of cuts', () => {
+  const times = Array.from({ length: 11 }, (_, i) => 0.72 + i * 0.7)
+  assert.deepEqual(playNotes(times, [86]).phrases, [])
+})
+
 test('a repeated rapid pattern leaves breathing room and no artificial crescendo', () => {
   const music = sound((t) => tone(t, 127) * Math.exp(-12 * (t % 0.35)))
   const cues = compose(music, 10)
   assert.ok(music.accents.length > 20)
+  assert.deepEqual(music.phrases, [])
   assert.ok(cues.length < 7)
   assert.ok(Math.max(...music.build) < 0.15)
   assert.ok(cues.every((c) => c.figure !== 'burst'))
@@ -151,6 +195,16 @@ test('sparse and crowded excerpts retain the exact duration within the editor li
       assert.ok(cues.every((c) => c.seconds >= 0.5 && c.seconds <= 10))
       assert.equal(startOf(cues, cues.length), duration)
     }
+  }
+})
+
+test('an expanded edit can be recomposed at the longest supported duration', () => {
+  const music = sound(() => 0, 0.5)
+  for (const duration of [120.01, 165, maxFigures * 10]) {
+    const cues = compose(music, duration)
+    assert.ok(cues.length <= maxFigures)
+    assert.ok(cues.every((c) => c.seconds >= 0.5 && c.seconds <= 10))
+    assert.equal(startOf(cues, cues.length), duration)
   }
 })
 

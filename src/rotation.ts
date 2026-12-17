@@ -7,7 +7,12 @@ type Change = { time: number; route: number }
 export function travelTime(cues: Cue[], index: number, music?: Music) {
   const next = cues[index + 1]
   if (!next) return 0
-  const hit = music ? sample(music.attack, startOf(cues, index + 1)) : 0
+  const at = startOf(cues, index + 1)
+  // Keep the lead-in identical across a short call and response, including
+  // the first cut after a long hold. The next pose lands on the attack.
+  if (next.figure !== 'burst' && music?.phrases.some((phrase) => phrase.includes(at)))
+    return Math.min(0.24, 0.42 * cues[index].seconds)
+  const hit = music ? sample(music.attack, at) : 0
   // Glide through legato changes, arrive more sharply on a strong attack.
   const travel = music && next.figure !== 'burst' ? 0.78 - 0.36 * hit : 0.64
   return Math.min(0.42 * cues[index].seconds, travel)

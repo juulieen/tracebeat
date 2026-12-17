@@ -1,6 +1,6 @@
 import FFT from 'fft.js'
 import { startOf, type Cue } from './timing.ts'
-import { hz, structure, type Moment } from './structure.ts'
+import { hz, repeatedAccents, structure, type Moment } from './structure.ts'
 
 export type Accent = { time: number; strength: number }
 export type Music = ReturnType<typeof structure> & {
@@ -8,6 +8,7 @@ export type Music = ReturnType<typeof structure> & {
   bass: Float32Array
   attack: Float32Array
   punch: Float32Array
+  phrases: number[][]
   light: Float32Array
   level: Float32Array
   motion: Float64Array
@@ -70,14 +71,16 @@ function pulses(accents: Accent[], events: Moment[], energy: Float32Array) {
     }
   }
   // The local energy gate damps isolated clicks and very quiet passages.
+  const notes: number[] = []
   for (const { time, power } of hits) {
     const peak = Math.round(time * hz)
     const force = power * clamp((energy[peak] - 0.035) / 0.24)
+    if (force >= 0.27) notes.push(time)
     const start = Math.max(0, peak - Math.round(0.2 * hz))
     for (let i = start; i <= Math.min(frames - 1, peak + fall); i++)
       punch[i] += force * impulse((i - peak) / hz)
   }
-  return { attack, punch }
+  return { attack, punch, notes }
 }
 
 // A centered Hann window every 10 ms. Combine channel powers, so a stereo
@@ -159,7 +162,11 @@ export function analyze(channels: Float32Array[], sampleRate: number): Music {
     if (accents.every((other) => Math.abs(other.time - peak.time) > 0.16)) accents.push(peak)
   }
   const dynamics = structure(level, bass, bands, accents)
-  const { attack, punch } = pulses(accents, dynamics.events, dynamics.energy)
+  const { attack, punch, notes } = pulses(accents, dynamics.events, dynamics.energy)
+  const phrases = repeatedAccents(
+    notes.sort((a, b) => a - b),
+    bands,
+  )
   envelope(dynamics.build, 0.28)
   envelope(bass, 0.14)
   envelope(light, 0.085)
@@ -180,6 +187,7 @@ export function analyze(channels: Float32Array[], sampleRate: number): Music {
     level,
     attack,
     punch,
+    phrases,
     motion,
   }
 }
