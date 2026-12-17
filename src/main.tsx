@@ -20,7 +20,7 @@ import { initialSelection } from './RouteSelection.tsx'
 import { align, analyze } from './music.ts'
 import { loadBackdrop, tile, type Backdrop, type Scene, type Style } from './scene.ts'
 import { Inspector, type Kind, type Media } from './Inspector.tsx'
-import { soundtracks, type Song, type Soundtrack } from './soundtracks.ts'
+import { defaultTrack, soundtracks, type Song, type Soundtrack } from './soundtracks.ts'
 import { Timeline } from './Timeline.tsx'
 import { usePlayer } from './usePlayer.ts'
 import '@fontsource/barlow-condensed/latin-700-italic.css'
@@ -44,7 +44,7 @@ async function loadSong(demo: Soundtrack): Promise<Song> {
   return { name, buffer: await decode(await response.arrayBuffer()), demo, credit }
 }
 
-const defaultSong = loadSong('monkeys')
+const defaultSong = loadSong(defaultTrack)
 const demo = Promise.all([
   loadBackdrop(original.url),
   defaultSong,
@@ -244,7 +244,7 @@ function App() {
     setNotice('')
     setLoading(true)
     try {
-      setSong(await (track === 'monkeys' ? defaultSong : loadSong(track)))
+      setSong(await (track === defaultTrack ? defaultSong : loadSong(track)))
       setTiming({ ...edit, start: 0 })
     } catch {
       setNotice(fr ? 'Impossible de charger ce morceau.' : 'Could not load this track.')

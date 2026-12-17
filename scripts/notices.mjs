@@ -2,7 +2,11 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { musicCredit } from '../src/soundtracks.ts'
 const notices = [
-  'Demo soundtrack',
+  'Demo soundtracks',
+  'Cairn uses samples from Versilian Studios Chamber Orchestra Community Edition (CC0).',
+  'https://versilian-studios.com/vsco-community/',
+  'https://creativecommons.org/publicdomain/zero/1.0/',
+  '',
   musicCredit.text,
   '',
   'Third-party software used by Tracebeat',

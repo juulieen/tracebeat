@@ -17,10 +17,12 @@ export const musicCredit = {
 }
 
 export const soundtracks = {
-  monkeys: { name, url: './monkeys-spinning-monkeys.mp3', credit: musicCredit },
+  cairn: { name: 'Cairn', url: './cairn.mp3', credit: undefined },
   ridgeline: { name: 'Ridgeline', url: './ridgeline.mp3', credit: undefined },
+  monkeys: { name, url: './monkeys-spinning-monkeys.mp3', credit: musicCredit },
 }
 
 export type Soundtrack = keyof typeof soundtracks
+export const defaultTrack: Soundtrack = 'cairn'
 export type MusicCredit = typeof musicCredit
 export type Song = { name: string; buffer: AudioBuffer; demo?: Soundtrack; credit?: MusicCredit }

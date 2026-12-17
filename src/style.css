@@ -253,11 +253,13 @@ small {
 .soundtracks {
   display: flex;
   align-items: center;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 2px 12px;
   font-size: 12px;
   color: var(--muted);
 }
 .soundtracks a {
+  margin-left: auto;
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -265,11 +267,10 @@ small {
   min-height: 28px;
   gap: 5px;
 }
-.soundtracks button:first-child {
-  margin-right: auto;
+.soundtracks .alternate {
   color: #c1acff;
 }
-.soundtracks button:first-child:hover {
+.soundtracks .alternate:hover {
   color: #e2d9ff;
 }
 .timing {

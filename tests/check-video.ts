@@ -4,15 +4,19 @@ import { expect } from '@playwright/test'
 // Compare the distribution of orange route pixels in the sky in the
 // actual H.264 frames to snapshots taken from the preview canvas.
 export type Snapshot = { time: number; mask: number[] }
-export function checkVideo(path: string, snapshots: Snapshot[]) {
+export function checkVideo(path: string, snapshots: Snapshot[], expectCredit: boolean) {
   const metadata = JSON.parse(
     execFileSync('ffprobe', ['-v', 'error', '-show_streams', '-show_format', '-of', 'json', path], {
       encoding: 'utf8',
     }),
   )
-  expect(metadata.format.tags.comment).toContain('Monkeys Spinning Monkeys')
-  expect(metadata.format.tags.comment).toContain('Kevin MacLeod')
-  expect(metadata.format.tags.comment).toContain('https://creativecommons.org/licenses/by/4.0/')
+  if (expectCredit) {
+    expect(metadata.format.tags.comment).toContain('Monkeys Spinning Monkeys')
+    expect(metadata.format.tags.comment).toContain('Kevin MacLeod')
+    expect(metadata.format.tags.comment).toContain('https://creativecommons.org/licenses/by/4.0/')
+  } else {
+    expect(metadata.format.tags.comment).toBeUndefined()
+  }
   expect(metadata.streams).toEqual(
     expect.arrayContaining([
       expect.objectContaining({

@@ -1,13 +1,26 @@
 import { checkVideo } from './check-video.ts'
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { mkdir } from 'node:fs/promises'
 
-const starts = [
+const cairnStarts = [0, 1.89, 3.89, 5.89, 9.89, 11.89, 13.89, 15.89]
+const monkeysStarts = [
   0, 1.18, 1.92, 2.68, 3.42, 4.57, 6.44, 7.2, 7.95, 8.69, 11.32, 12.41, 13.19, 13.91, 14.69, 15.62,
   17.3,
 ]
 
 test('the demo plays, seeks by figure and exports with no network uploads', async ({ page }) => {
+  await checkDemo(page, 'Cairn')
+})
+
+test('the alternate score keeps its repeated figures and its music credit on export', async ({
+  page,
+}) => {
+  await checkDemo(page, 'Monkeys Spinning Monkeys')
+})
+
+async function checkDemo(page: Page, track: 'Cairn' | 'Monkeys Spinning Monkeys') {
+  const classic = track === 'Monkeys Spinning Monkeys'
+  const starts = classic ? monkeysStarts : cairnStarts
   const errors: string[] = []
   page.on('pageerror', (err) => errors.push(err.message))
   page.on('console', (msg) => {
@@ -24,8 +37,10 @@ test('the demo plays, seeks by figure and exports with no network uploads', asyn
   await page.goto('/')
   await expect(page.getByRole('button', { name: 'Export' })).toBeEnabled()
   await expect(page.locator('.overlay')).toHaveCount(0)
+  if (classic) await page.getByRole('button', { name: track, exact: true }).click()
+  await expect(page.locator('.song + .fileinfo')).toContainText(track)
   await mkdir('renders', { recursive: true })
-  await page.screenshot({ path: 'renders/studio.png' })
+  if (!classic) await page.screenshot({ path: 'renders/studio.png' })
   await page.getByRole('button', { name: 'Play', exact: true }).click()
   await expect(page.locator('.counter')).toContainText('Star', { timeout: 10000 })
   await page.getByRole('button', { name: 'Pause', exact: true }).click()
@@ -36,9 +51,13 @@ test('the demo plays, seeks by figure and exports with no network uploads', asyn
   const snapshots = []
   await expect(page.locator('.strip div')).toHaveCount(starts.length)
   const figures = await page.locator('.strip div span').allTextContents()
-  expect(figures.slice(0, 5)).toEqual(['Eye', 'Star', 'Eye', 'Star', 'Eye'])
-  expect(figures.slice(6, 10)).toEqual(['Grid', 'Spiral', 'Grid', 'Spiral'])
-  expect(figures.slice(11, 15)).toEqual(['Wings', 'Heart', 'Wings', 'Heart'])
+  if (classic) {
+    expect(figures.slice(0, 5)).toEqual(['Eye', 'Star', 'Eye', 'Star', 'Eye'])
+    expect(figures.slice(6, 10)).toEqual(['Grid', 'Spiral', 'Grid', 'Spiral'])
+    expect(figures.slice(11, 15)).toEqual(['Wings', 'Heart', 'Wings', 'Heart'])
+  } else {
+    expect(figures).toEqual(['Drift', 'Star', 'Grid', 'Spiral', 'Burst', 'Clock', 'Wings', 'Heart'])
+  }
   for (let i = 1; i < starts.length; i++) {
     if (i > 1) await page.keyboard.press('ArrowRight')
     const time = Number(
@@ -62,19 +81,22 @@ test('the demo plays, seeks by figure and exports with no network uploads', asyn
     })
     snapshots.push({ time, mask })
   }
-  await page.setViewportSize({ width: 390, height: 844 })
-  await page.screenshot({ path: 'renders/mobile.png', fullPage: true })
-  await page.setViewportSize({ width: 1366, height: 768 })
-  await page.screenshot({ path: 'renders/laptop.png' })
+  if (!classic) {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.screenshot({ path: 'renders/mobile.png', fullPage: true })
+    await page.setViewportSize({ width: 1366, height: 768 })
+    await page.screenshot({ path: 'renders/laptop.png' })
+  }
   const result = page.waitForEvent('download', { timeout: 155000 })
   await page.getByRole('button', { name: 'Export' }).click()
   const file = await result
   expect(file.suggestedFilename()).toBe('tracebeat.mp4')
-  await file.saveAs('renders/tracebeat.mp4')
-  checkVideo('renders/tracebeat.mp4', snapshots)
+  const path = classic ? 'renders/monkeys.mp4' : 'renders/tracebeat.mp4'
+  await file.saveAs(path)
+  checkVideo(path, snapshots, classic)
   expect(errors).toEqual([])
   expect(requests).toEqual([])
-})
+}
 
 test('intensity redraws a paused accent without moving the playhead or editing the sequence', async ({
   page,
@@ -85,7 +107,7 @@ test('intensity redraws a paused accent without moving the playhead or editing t
   await expect(slider).toHaveValue('75')
   const timeline = page.getByRole('slider', { name: 'Playhead' })
   const box = (await timeline.boundingBox())!
-  await page.mouse.click(box.x + box.width * (6.51 / 18), box.y + 10)
+  await page.mouse.click(box.x + box.width * ((cairnStarts[4] + 0.07) / 18), box.y + 10)
   const time = await timeline.getAttribute('aria-valuenow')
   const cuts = () =>
     page.locator('.strip div').evaluateAll((nodes) => nodes.map((el) => el.getAttribute('title')))
@@ -113,6 +135,9 @@ test('switch demo music without losing route choices or manual cuts', async ({ p
   await page.goto('/')
   const music = page.locator('.song + .fileinfo')
   const credit = page.getByRole('button', { name: 'Copy music credit' })
+  await expect(music).toContainText('Cairn')
+  await expect(credit).toHaveCount(0)
+  await page.getByRole('button', { name: 'Monkeys Spinning Monkeys', exact: true }).click()
   await expect(music).toContainText('Monkeys Spinning Monkeys')
   await expect(music).toContainText('Kevin MacLeod')
   await expect(page.getByRole('link', { name: 'CC BY 4.0' })).toHaveAttribute(
@@ -252,7 +277,8 @@ test('local GPX, audio, video, style, seek and reset work in French', async ({
     }),
   ).not.toContain('Kevin MacLeod')
   await page.getByRole('button', { name: 'Réinitialiser' }).click()
-  await expect(page.getByLabel('Copier le crédit musical')).toBeVisible()
+  await expect(page.locator('.song + .fileinfo')).toContainText('Cairn')
+  await expect(page.getByLabel('Copier le crédit musical')).toHaveCount(0)
   await expect(page.locator('.routes + .fileinfo')).toContainText('24 tracés')
   await expect(count).toHaveValue('16')
   await expect(automatic).toHaveAttribute('aria-pressed', 'true')
@@ -349,8 +375,8 @@ test('Auto recomposes for the excerpt while a manual edit survives auditioning a
   const manual = page.getByRole('button', { name: 'Manual', exact: true })
   const first = page.getByRole('combobox', { name: 'Figure' })
   await expect(auto).toHaveAttribute('aria-pressed', 'true')
-  await expect(shapes).toHaveCount(starts.length)
-  await expect(first).toHaveValue('eye')
+  await expect(shapes).toHaveCount(cairnStarts.length)
+  await expect(first).toHaveValue('drift')
   await page.getByRole('button', { name: 'Ridgeline', exact: true }).click()
   await expect(shapes).toHaveCount(10)
   await expect(first).toHaveValue('spiral')
@@ -359,7 +385,7 @@ test('Auto recomposes for the excerpt while a manual edit survives auditioning a
   const before = await shapes.evaluateAll((nodes) => nodes.map((n) => n.getAttribute('title')))
   await auto.click()
   await page.getByRole('button', { name: 'Monkeys Spinning Monkeys', exact: true }).click()
-  await expect(shapes).toHaveCount(starts.length)
+  await expect(shapes).toHaveCount(monkeysStarts.length)
   await manual.click()
   expect(await shapes.evaluateAll((nodes) => nodes.map((n) => n.getAttribute('title')))).toEqual(
     before,

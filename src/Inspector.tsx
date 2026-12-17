@@ -139,7 +139,7 @@ export function Inspector({
   const demo = routes === samples
   const demoSong = song?.demo
   const credit = song?.credit
-  const alternate = demoSong === 'monkeys' ? 'ridgeline' : 'monkeys'
+  const alternatives = (Object.keys(soundtracks) as Soundtrack[]).filter((id) => id !== demoSong)
   const demoPhoto = background.url === './ridgeline.png'
   const props = { fr, select }
   const modes = {
@@ -209,11 +209,17 @@ export function Inspector({
               (song ? ' · ' + Number(song.buffer.duration.toFixed(1)) + ' s' : '')
             }
           />
-          <div className="soundtracks">
-            <button onClick={() => switchSong(alternate)}>
-              <ArrowLeftRight size={14} />
-              {soundtracks[alternate].name}
-            </button>
+          <div
+            className="soundtracks"
+            role="group"
+            aria-label={fr ? 'Musiques de démo' : 'Demo music'}
+          >
+            {alternatives.map((id, i) => (
+              <button key={id} className="alternate" onClick={() => switchSong(id)}>
+                {i === 0 && <ArrowLeftRight size={14} />}
+                {soundtracks[id].name}
+              </button>
+            ))}
             {credit && (
               <>
                 <a href={credit.license} target="_blank" rel="noreferrer">
