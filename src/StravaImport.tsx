@@ -172,16 +172,18 @@ export function StravaImport({ fr, stop, importTracks, importing }: Props) {
           {!collection && (
             <>
               <p>
-                {fr
-                  ? 'Pour récupérer toutes tes sorties, ouvre '
-                  : 'To get all your activities, open '}
-                <a target="_blank" rel="noreferrer" href="https://www.strava.com/account">
-                  {fr ? 'Mon compte Strava' : 'My Strava account'}
+                {fr ? 'Pour récupérer toutes tes sorties, ' : 'To get all your activities, '}
+                <a
+                  target="_blank"
+                  rel="noreferrer"
+                  href="https://www.strava.com/athlete/download_my_account"
+                >
+                  {fr ? 'demande ton archive Strava' : 'request your Strava archive'}
                   <ArrowUpRight size={13} />
                 </a>
                 {fr
-                  ? ' et demande le téléchargement de ton compte. Suis le lien reçu par e-mail et dépose le ZIP ici, sans le décompresser.'
-                  : ' and request a download of your account. Follow the link in your email and drop the unopened ZIP here.'}
+                  ? '. Télécharge le ZIP via le lien reçu par e-mail, puis dépose-le ici sans le décompresser.'
+                  : '. Download the ZIP using the link in your email, then drop it here without unzipping it.'}
               </p>
               <input
                 ref={input}

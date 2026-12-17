@@ -93,6 +93,12 @@ test('Strava ZIP reads only filtered GPS recordings offline and keeps the previo
   const open = page.getByRole('button', { name: 'Importer depuis Strava' })
   await open.click()
   const modal = page.getByRole('dialog', { name: 'Importer depuis Strava' })
+  const archive = modal.getByRole('link', { name: 'demande ton archive Strava' })
+  await expect(archive).toHaveAttribute(
+    'href',
+    'https://www.strava.com/athlete/download_my_account',
+  )
+  await expect(archive).toHaveAttribute('target', '_blank')
   await expect(modal.getByRole('button', { name: 'Se connecter avec Strava' })).toHaveCount(0)
   await modal.getByRole('combobox', { name: 'Année' }).selectOption(String(year))
   await modal.getByRole('combobox', { name: 'Sport', exact: true }).selectOption('run')
