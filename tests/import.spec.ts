@@ -1,6 +1,5 @@
 import { readFile } from 'node:fs/promises'
-import { resolve } from 'node:path'
-import { chromium, expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { gzipSync } from 'node:zlib'
 import {
   ZipReader,
@@ -161,57 +160,36 @@ test('can reach every batch and change filters without reopening the archive', a
   await expect(modal.getByRole('button', { name: 'Next' })).toHaveCount(0)
 })
 
-test('unpacked extension opens offline and saves 117 original GPX tracks without site access', async () => {
-  const path = resolve('dist-extension')
-  const manifest = JSON.parse(await readFile(resolve(path, 'manifest.json'), 'utf8'))
-  for (const key of ['permissions', 'host_permissions', 'content_scripts'])
-    expect(manifest[key]).toBeUndefined()
-  const context = await chromium.launchPersistentContext('', {
-    channel: 'chromium',
-    headless: true,
-    locale: 'fr-FR',
-    acceptDownloads: true,
-    args: ['--disable-extensions-except=' + path, '--load-extension=' + path],
-  })
-  try {
-    const worker =
-      context.serviceWorkers()[0] ||
-      (await context.waitForEvent('serviceworker', { timeout: 10000 }))
-    const requests: string[] = []
-    context.on('request', (req) => {
-      if (/^https?:/.test(req.url())) requests.push(req.url())
-    })
-    await context.setOffline(true)
-    const tab = context.waitForEvent('page', { timeout: 10000 })
-    await worker.evaluate('openStudio()')
-    const page = await tab
-    page.setDefaultTimeout(10000)
-    const errors: string[] = []
-    page.on('pageerror', (err) => errors.push(err.message))
-    await page.waitForURL('chrome-extension://*/index.html#gpx')
-    const dialog = page.getByRole('dialog', { name: 'Importer depuis Strava' })
-    const zip = new ZipWriter(new Uint8ArrayWriter(), { useWebWorkers: false })
-    for (let i = 1; i <= 117; i++) {
-      await zip.add('export/activities/' + i + '.gpx.gz', new Uint8ArrayReader(gzipSync(gpx)))
-    }
-    await dialog.getByLabel('Archive ZIP').setInputFiles({
-      name: 'export.zip',
-      mimeType: 'application/zip',
-      buffer: Buffer.from(await zip.close()),
-    })
-    await expect(dialog.locator('.activities button')).toHaveCount(117)
-    const batch = await download(page, 'Télécharger les GPX')
-    const data = await unpack(batch.buffer)
-    expect(data.size).toBe(117)
-    for (const track of data.values()) expect(track).toEqual(gpx)
-    await dialog.getByRole('button', { name: 'Importer (117)' }).click()
-    await expect(page.getByRole('switch', { name: 'Faire défiler les tracés' })).toBeChecked()
-    await expect(page.getByRole('spinbutton').last()).toHaveValue('16')
-    expect(requests).toEqual([])
-    expect(errors).toEqual([])
-  } finally {
-    await context.close()
+test('the studio exports 117 original GPX tracks and cycles through 16 at a time', async ({
+  page,
+  context,
+}) => {
+  const errors: string[] = []
+  page.on('pageerror', (err) => errors.push(err.message))
+  await page.goto('/#gpx')
+  const dialog = page.getByRole('dialog', { name: 'Import from Strava' })
+  const zip = new ZipWriter(new Uint8ArrayWriter(), { useWebWorkers: false })
+  for (let i = 1; i <= 117; i++) {
+    await zip.add('export/activities/' + i + '.gpx.gz', new Uint8ArrayReader(gzipSync(gpx)))
   }
+  await dialog.getByLabel('Archive ZIP').setInputFiles({
+    name: 'export.zip',
+    mimeType: 'application/zip',
+    buffer: Buffer.from(await zip.close()),
+  })
+  await expect(dialog.locator('.activities button')).toHaveCount(117)
+  // The studio loads its ZIP reader on demand. Once loaded, export and editing work offline.
+  await context.setOffline(true)
+  const batch = await download(page, 'Download GPX')
+  const data = await unpack(batch.buffer)
+  expect(data.size).toBe(117)
+  for (const track of data.values()) expect(track).toEqual(gpx)
+  await dialog.getByRole('button', { name: 'Import (117)' }).click()
+  await expect(page.getByRole('switch', { name: 'Cycle through routes' })).toBeChecked()
+  const count = page.getByRole('spinbutton', { name: 'Route count on screen' })
+  await expect(count).toHaveValue('16')
+  await expect(count).toHaveAttribute('max', '117')
+  expect(errors).toEqual([])
 })
 
 test('loose TCX converts all recorded points and preserves GPS gaps', async ({ page }) => {

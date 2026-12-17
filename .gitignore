@@ -18,5 +18,4 @@ renders/
 *.tcx.gz
 activities.csv
 
-dist-extension/
 strava.env
