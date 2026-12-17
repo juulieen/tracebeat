@@ -20,11 +20,13 @@ Three bass hits draw a star, a grid and a spiral above the mountains. Four secon
 
 Press **Space** to play or pause and **← / →** to step through figures. The interface supports English and French.
 
-### Start with one route
+### Build up a group of routes
 
-Turn on **Gradual reveal** in **Routes** and set **Up to** to the final number of routes. **Auto** adds one route at each visible transition when there are enough figures. Once the group is full, the figures keep changing at the same size. Shorter edits group later arrivals together. With **Cairn** and a limit of 16, the eight figures show 1, 2, 3, 5, 8, 10, 13 and 16 routes.
+Turn on **Gradual reveal** in **Routes**. Set **Up to** to the final number of routes and **Start with** to the number in the first figure. The default is one. With **Cairn** and a limit of 16, the eight figures show 1, 2, 3, 5, 8, 10, 13 and 16 routes.
 
-Lower **Transitions** to reach the full group sooner. The preview below the slider shows the counts in order. Choose **Auto** to follow the available transitions again. This setting keeps the music, cuts and duration intact. Long single figures can build up in stages. **Empty sky** pauses the reveal.
+Turn on **Solo intro** to show one route first, then bring in a group on the next visible cut. **After solo** sets the size of that group. Try 8 to make the star visible right away. Turn the intro off to open with those 8 routes instead.
+
+Lower **Transitions** to reach the full group sooner. Two transitions can take you from 1 to 8 to 16. With only one available cut, the solo goes straight to the full group. **Auto** adds one route per cut when possible and groups arrivals on shorter edits. The preview shows the counts in order. Once the group is full, the figures keep changing at the same size. These controls keep the music, cuts and duration intact. Long single figures can build up in stages. **Empty sky** pauses the reveal.
 
 Leave **Cycle through routes** off to keep each route as the group grows. Turn it on to show a larger collection, for example 117 runs with at most 16 on screen. Both options are independent of Auto, Sync cuts and Manual.
 

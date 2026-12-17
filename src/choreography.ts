@@ -58,27 +58,47 @@ function revealSteps(cues: Cue[], limit: number, music?: Music) {
   return steps
 }
 
-// Each transition adds at least one route. Reserve the first two arrivals
-// for the duet and trio, then spread any extra routes across the remaining cuts.
-function planReveal(source: Cue[], count: number, requested: number | null, music?: Music) {
+export type RevealSettings = {
+  start?: number
+  solo?: boolean
+  transitions?: number | null
+}
+
+function planReveal(
+  source: Cue[],
+  count: number,
+  { start = 1, solo = false, transitions: requested }: RevealSettings,
+  music?: Music,
+) {
   const steps = revealSteps(source, count, music)
   const visible = steps.filter((cue) => cue.figure !== 'clear').length
-  if (visible < 2) return null
-  const maximum = min(visible, count) - 1
-  const transitions = max(1, min(maximum, requested ?? maximum))
-  const extra = count - 1 - transitions
+  if (!visible) return null
+  // With only two poses, the solo has to jump straight to the full group.
+  const intro = solo ? 1 : 0
+  const minimumGroup = solo && visible === 2 ? count : 1 + intro
+  const group = min(count, max(minimumGroup, start))
+  const limit = count - group + intro
+  const maximum = min(visible - 1, limit)
+  const minimum = min(maximum, 1 + intro)
+  const transitions = max(minimum, min(maximum, requested ?? maximum))
+  // Add at least one route per cut. Keep the duet and trio for small
+  // openings, then distribute the remaining arrivals over the available cuts.
+  const singles = max(0, 3 - group)
+  const extra = limit - transitions
   const counts = Array.from({ length: transitions + 1 }, (_, step) => {
     if (step === transitions) return count
-    if (step <= 2) return step + 1
-    const progress = (step - 2) / (transitions - 2)
-    return 1 + step + Math.round(extra * progress ** revealExponent)
+    if (solo && step === 0) return 1
+    const index = step - intro
+    if (index <= singles) return group + index
+    const progress = (index - singles) / (transitions - intro - singles)
+    return group + index + Math.round(extra * progress ** revealExponent)
   })
   // Avoid extra internal splits in long holds when a shorter reveal is chosen.
   const cues =
-    steps.length > source.length && transitions < maximum
+    steps.length > source.length && transitions < visible - 1
       ? revealSteps(source, transitions + 1, music)
       : steps
-  return { cues, maximum, counts }
+  return { cues, minimumGroup, minimum, maximum, counts }
 }
 
 export type Reveal = ReturnType<typeof planReveal>
@@ -91,10 +111,9 @@ export function arrange(
   count: number,
   music?: Music,
   progressive = false,
-  revealTransitions: number | null = null,
+  settings: RevealSettings = {},
 ) {
-  const reveal =
-    progressive && count > 1 ? planReveal(source, count, revealTransitions, music) : null
+  const reveal = progressive && count > 1 ? planReveal(source, count, settings, music) : null
   const cues = reveal?.cues ?? source
   let step = -1
   const shots: Track[][] = []

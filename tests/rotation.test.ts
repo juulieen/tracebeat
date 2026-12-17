@@ -140,7 +140,7 @@ test('reveal transitions control growth independently of cuts, empty sky and the
     [4, 15, [1, 0, 2, 3, 4, 4, 4]],
     [2, 15, [1, 0, 2, 2, 2, 2, 2]],
   ] as const) {
-    const plan = arrange(cues, limit, undefined, true, requested)
+    const plan = arrange(cues, limit, undefined, true, { transitions: requested })
     assert.deepEqual(plan.cues, original)
     assert.deepEqual(
       cues.map(
@@ -150,9 +150,55 @@ test('reveal transitions control growth independently of cuts, empty sky and the
     )
     assert.equal(plan.reveal?.maximum, Math.min(5, limit - 1))
   }
-  const fixed = arrange(cues, 6, undefined, false, 3)
+  const fixed = arrange(cues, 6, undefined, false, { transitions: 3, start: 4, solo: true })
   assert.equal(fixed.reveal, null)
   assert.ok(fixed.shots.every((s) => s.length === 6))
+})
+
+test('a chosen opening group can follow a solo on the first visible cut', () => {
+  const cues: Cue[] = [
+    { figure: 'drift', seconds: 2 },
+    { figure: 'clear', seconds: 1 },
+    { figure: 'star', seconds: 2 },
+    { figure: 'clock', seconds: 2 },
+    { figure: 'heart', seconds: 2 },
+  ]
+  for (const [settings, expected] of [
+    [{ start: 8 }, [8, 0, 10, 13, 16]],
+    [{ start: 8, solo: true }, [1, 0, 8, 12, 16]],
+    [{ start: 8, solo: true, transitions: 1 }, [1, 0, 8, 16, 16]],
+    [{ start: 8, transitions: 1 }, [8, 0, 16, 16, 16]],
+    [{ start: 24, solo: true }, [1, 0, 16, 16, 16]],
+    [{ start: 24 }, [16, 0, 16, 16, 16]],
+  ] as const) {
+    const plan = arrange(cues, 16, undefined, true, settings)
+    assert.deepEqual(plan.cues, cues)
+    assert.deepEqual(
+      cues.map((_, i) => formation(plan, startOf(cues, i)).filter((p) => p.opacity > 0.5).length),
+      expected,
+    )
+  }
+})
+
+test('opening settings respect available poses and add no unnecessary splits', () => {
+  const short: Cue[] = [
+    { figure: 'wall', seconds: 1 },
+    { figure: 'clock', seconds: 1 },
+  ]
+  const solo = arrange(short, 16, undefined, true, { start: 8, solo: true })
+  assert.equal(solo.reveal?.minimumGroup, 16)
+  assert.deepEqual(solo.reveal?.counts, [1, 16])
+  const hold: Cue[] = [{ figure: 'clock', seconds: 8 }]
+  const full = arrange(hold, 8, undefined, true, { start: 8 })
+  assert.deepEqual(full.cues, hold)
+  assert.deepEqual(full.reveal?.counts, [8])
+  const jump = arrange(hold, 8, undefined, true, { start: 8, solo: true })
+  assert.equal(jump.cues.length, 2)
+  assert.deepEqual(jump.reveal?.counts, [1, 8])
+  const three = arrange(hold, 16, undefined, true, { start: 8, solo: true, transitions: 2 })
+  assert.equal(three.cues.length, 3)
+  assert.deepEqual(three.reveal?.counts, [1, 8, 16])
+  assert.equal(startOf(three.cues, three.cues.length), 8)
 })
 
 test('gradual reveal keeps existing routes, fades new ones in and lands exactly on each cut', () => {
@@ -197,7 +243,7 @@ test('a single figure can build up between empty skies without changing the edit
   assert.ok(active(4) > 1 && active(4) < 7)
   assert.equal(active(6), 7)
   assert.equal(active(7.5), 0)
-  const quick = arrange(cues, 7, undefined, true, 1)
+  const quick = arrange(cues, 7, undefined, true, { transitions: 1 })
   assert.equal(quick.reveal?.maximum, plan.reveal?.maximum)
   assert.deepEqual(quick.reveal?.counts, [1, 7])
   assert.equal(quick.cues.length, 4)

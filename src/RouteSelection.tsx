@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { Check, ListChecks, X } from 'lucide-react'
 import type { Route } from './routes.ts'
-import type { Reveal } from './choreography.ts'
+import type { Reveal, RevealSettings } from './choreography.ts'
 import { defaultVisible } from './library.ts'
 import { PageNav, pageSize } from './PageNav.tsx'
 import { RouteIcon } from './Timeline.tsx'
@@ -12,7 +12,7 @@ export function initialSelection(routes: Route[]) {
     order: routes,
     count: Math.min(defaultVisible, routes.length),
     progressive: false,
-    revealTransitions: null as number | null,
+    revealSettings: { start: 1, solo: false, transitions: null as number | null },
     cycling: false,
     fromStrava: false,
     reading: false,
@@ -38,9 +38,7 @@ export function RouteSelection({ fr, selection, reveal, setSelection, stop, impo
   const [page, setPage] = useState(0)
   const [draft, setDraft] = useState<string | null>(null)
   const title = fr ? 'Choisir les tracés' : 'Choose routes'
-  const automatic = selection.revealTransitions === null
-  const growth = reveal?.counts ?? []
-  const preview = growth.length > 8 ? [...growth.slice(0, 4), '…', count] : growth
+  const first = reveal?.counts[0]
   const [caption, label] = progressive
     ? fr
       ? ['Jusqu’à', 'Nombre maximal de tracés à l’écran']
@@ -115,7 +113,11 @@ export function RouteSelection({ fr, selection, reveal, setSelection, stop, impo
       </div>
       <label className="row reveal-routes">
         {fr ? 'Apparition progressive' : 'Gradual reveal'}
-        {progressive && count > 1 && <span aria-hidden="true">1 → {count}</span>}
+        {first !== undefined && first < count && (
+          <span aria-hidden="true">
+            {first} → {count}
+          </span>
+        )}
         <input
           type="checkbox"
           role="switch"
@@ -124,35 +126,18 @@ export function RouteSelection({ fr, selection, reveal, setSelection, stop, impo
           onChange={(e) => setSelection({ ...selection, progressive: e.target.checked })}
         />
       </label>
-      {reveal && reveal.maximum > 1 && (
-        <div className="reveal-settings">
-          <div className="row">
-            <label htmlFor="reveal-transitions">Transitions</label>
-            <input
-              id="reveal-transitions"
-              type="range"
-              min="1"
-              max={reveal.maximum}
-              value={growth.length - 1}
-              aria-label={fr ? 'Transitions d’apparition' : 'Reveal transitions'}
-              aria-describedby="reveal-preview"
-              onChange={(e) =>
-                setSelection({ ...selection, revealTransitions: e.currentTarget.valueAsNumber })
-              }
-            />
-            <output htmlFor="reveal-transitions">{growth.length - 1}</output>
-            <button
-              aria-label={fr ? 'Nombre de transitions automatique' : 'Automatic reveal transitions'}
-              aria-pressed={automatic}
-              onClick={() => setSelection({ ...selection, revealTransitions: null })}
-            >
-              Auto
-            </button>
-          </div>
-          <small id="reveal-preview">
-            {fr ? 'Tracés' : 'Routes'} · {preview.join(' → ')}
-          </small>
-        </div>
+      {reveal && (
+        <RevealControls
+          fr={fr}
+          reveal={reveal}
+          settings={selection.revealSettings}
+          change={(patch) =>
+            setSelection({
+              ...selection,
+              revealSettings: { ...selection.revealSettings, ...patch },
+            })
+          }
+        />
       )}
       <label className="row">
         {fr ? 'Faire défiler les tracés' : 'Cycle through routes'}
@@ -233,5 +218,82 @@ export function RouteSelection({ fr, selection, reveal, setSelection, stop, impo
         )}
       </dialog>
     </>
+  )
+}
+
+function RevealControls({
+  fr,
+  reveal: { counts, minimumGroup, minimum, maximum },
+  settings: { start, solo, transitions },
+  change,
+}: {
+  fr: boolean
+  reveal: NonNullable<Reveal>
+  settings: Selection['revealSettings']
+  change: (patch: RevealSettings) => void
+}) {
+  const count = counts.at(-1)!
+  const preview = counts.length > 8 ? [...counts.slice(0, 4), '…', count] : counts
+  const group = counts[solo ? 1 : 0]
+  const label = solo ? (fr ? 'Après le solo' : 'After solo') : fr ? 'Au départ' : 'Start with'
+  return (
+    <div className="reveal-settings">
+      <label className="row">
+        {fr ? 'Intro en solo' : 'Solo intro'}
+        <input
+          type="checkbox"
+          role="switch"
+          checked={solo}
+          aria-describedby="reveal-preview"
+          onChange={(e) => {
+            const checked = e.target.checked
+            change({ solo: checked, start: checked && start === 1 ? Math.min(8, count) : start })
+          }}
+        />
+      </label>
+      <div className="row">
+        <label htmlFor="reveal-start">{label}</label>
+        <input
+          id="reveal-start"
+          type="range"
+          min={minimumGroup}
+          max={count}
+          value={group}
+          disabled={minimumGroup === count}
+          aria-label={
+            fr ? `Tracés ${label.toLowerCase()}` : solo ? 'Routes after solo' : 'Starting routes'
+          }
+          aria-describedby="reveal-preview"
+          onChange={(e) => change({ start: e.currentTarget.valueAsNumber })}
+        />
+        <output htmlFor="reveal-start">{group}</output>
+      </div>
+      {maximum > minimum && (
+        <div className="row">
+          <label htmlFor="reveal-transitions">Transitions</label>
+          <input
+            id="reveal-transitions"
+            type="range"
+            min={minimum}
+            max={maximum}
+            value={counts.length - 1}
+            aria-label={fr ? 'Transitions d’apparition' : 'Reveal transitions'}
+            aria-describedby="reveal-preview"
+            onChange={(e) => change({ transitions: e.currentTarget.valueAsNumber })}
+          />
+          <output htmlFor="reveal-transitions">{counts.length - 1}</output>
+          <button
+            aria-label={fr ? 'Nombre de transitions automatique' : 'Automatic reveal transitions'}
+            aria-pressed={transitions === null}
+            onClick={() => change({ transitions: null })}
+          >
+            Auto
+          </button>
+        </div>
+      )}
+      <small id="reveal-preview">
+        {fr ? 'Tracés' : 'Routes'} · {preview.join(' → ')}
+      </small>
+    </div>
   )
 }

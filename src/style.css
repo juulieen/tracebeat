@@ -444,7 +444,8 @@ small {
   background: var(--control);
   text-align: center;
 }
-.route-count input:disabled {
+.route-count input:disabled,
+.reveal-settings input:disabled {
   opacity: 0.6;
   cursor: default;
 }
@@ -462,6 +463,9 @@ small {
 }
 .reveal-settings .row {
   gap: 10px;
+}
+.reveal-settings label {
+  white-space: nowrap;
 }
 .reveal-settings output {
   min-width: 2ch;
