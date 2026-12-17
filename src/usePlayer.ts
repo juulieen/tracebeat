@@ -1,0 +1,90 @@
+import { useEffect, useRef, useState } from 'react'
+import { paint, type Scene } from './scene.ts'
+
+// AudioContext is the master clock. Never advance the montage by counting repaints.
+export function usePlayer(scene: Scene | null, audio: AudioBuffer | null) {
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const context = useRef<AudioContext | null>(null)
+  const source = useRef<AudioBufferSourceNode | null>(null)
+  const [playing, setPlaying] = useState(false)
+  const [muted, setMuted] = useState(false)
+  const [time, setTime] = useState(0)
+  const started = useRef(0)
+  const clip = scene?.background instanceof HTMLVideoElement ? scene.background : null
+
+  function stop() {
+    if (source.current) {
+      source.current.stop()
+      source.current.disconnect()
+      source.current = null
+    }
+    clip?.pause()
+    setPlaying(false)
+  }
+  function play(position: number) {
+    if (!audio || !scene) return
+    stop()
+    const ctx = (context.current ??= new AudioContext())
+    void ctx.resume()
+    const node = ctx.createBufferSource()
+    node.buffer = audio
+    node.loop = true
+    if (!muted) node.connect(ctx.destination)
+    source.current = node
+    started.current = ctx.currentTime - position
+    node.start(0, position)
+    if (clip) {
+      clip.currentTime = position % clip.duration
+      void clip.play().catch(() => {})
+    }
+    setPlaying(true)
+  }
+  function toggle() {
+    if (playing) stop()
+    else play(time)
+  }
+  function mute() {
+    if (muted) source.current?.connect(context.current!.destination)
+    else source.current?.disconnect()
+    setMuted(!muted)
+  }
+  function jump(position: number) {
+    const t = Math.max(0, Math.min(position, (audio?.duration ?? 0) - 0.0001))
+    setTime(t)
+    if (source.current) play(t)
+  }
+
+  useEffect(() => {
+    if (!playing || !audio) return
+    let frame: number
+    const tick = () => {
+      const t = (context.current!.currentTime - started.current) % audio.duration
+      if (clip && Math.abs(clip.currentTime - (t % clip.duration)) > 0.09)
+        clip.currentTime = t % clip.duration
+      setTime(t)
+      frame = requestAnimationFrame(tick)
+    }
+    tick()
+    return () => cancelAnimationFrame(frame)
+  }, [playing, audio, clip])
+
+  useEffect(() => {
+    const ctx = canvas.current?.getContext('2d', { alpha: false })
+    if (!scene || !ctx) return
+    const draw = () => paint(ctx, scene, time)
+    draw()
+    if (clip && !playing) {
+      clip.addEventListener('seeked', draw)
+      if (Math.abs(clip.currentTime - (time % clip.duration)) > 0.001)
+        clip.currentTime = time % clip.duration
+      return () => clip.removeEventListener('seeked', draw)
+    }
+  }, [scene, clip, time, playing])
+  useEffect(
+    () => () => {
+      void context.current?.close()
+    },
+    [],
+  )
+  return { canvas, time, playing, muted, stop, toggle, mute, jump }
+}

@@ -1,0 +1,153 @@
+import { memo, useMemo, type PointerEvent } from 'react'
+import {
+  Pause,
+  Play,
+  SkipBack,
+  SkipForward,
+  Volume2,
+  VolumeX,
+  Maximize2,
+  Minimize2,
+} from 'lucide-react'
+import type { Route } from './routes.ts'
+import type { usePlayer } from './usePlayer.ts'
+
+export const RouteIcon = memo(function RouteIcon({ route }: { route: Route }) {
+  return (
+    <svg
+      viewBox="0 0 120 100"
+      fill="none"
+      stroke="currentColor"
+      strokeLinejoin="round"
+      strokeLinecap="round"
+      strokeWidth="5.5"
+      aria-hidden
+    >
+      {route.paths.map((path, i) => (
+        <polyline
+          key={i}
+          points={path
+            .map(([x, y]) => Math.round(x * 100 + 60) + ',' + Math.round(y * 100 + 50))
+            .join(' ')}
+        />
+      ))}
+    </svg>
+  )
+})
+
+function stamp(t: number) {
+  const pad = (v: number) => String(Math.floor(v)).padStart(2, '0')
+  return pad(t / 60) + ':' + pad(t % 60) + '.' + Math.floor((t * 10) % 10)
+}
+const Wave = memo(function Wave({ audio }: { audio: AudioBuffer }) {
+  const path = useMemo(() => {
+    const data = audio.getChannelData(0)
+    const length = 320
+    let d = ''
+    for (let i = 0; i < length; i++) {
+      const left = Math.floor((i * data.length) / length)
+      const right = Math.floor(((i + 1) * data.length) / length)
+      let total = 0
+      for (let j = left; j < right; j++) total += data[j] ** 2
+      const peak = Math.max(1, Math.min(16, 42 * Math.sqrt(total / (right - left))))
+      d += 'M' + (3 * i + 1.5) + ' ' + (17 - peak) + 'v' + 2 * peak
+    }
+    return d
+  }, [audio])
+  return (
+    <svg className="waveform" viewBox="0 0 960 34" preserveAspectRatio="none" aria-hidden>
+      <path d={path} stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
+    </svg>
+  )
+})
+
+type Props = {
+  player: ReturnType<typeof usePlayer>
+  audio: AudioBuffer | null
+  routes: Route[]
+  index: number
+  step: number
+  fr: boolean
+  expanded: boolean
+  expand: () => void
+}
+export function Timeline({ player, audio, routes, index, step, fr, expanded, expand }: Props) {
+  const { playing, time, muted, jump, toggle, mute } = player
+  const duration = step * routes.length
+  const progress = (100 * time) / duration + '%'
+  const seek = (e: PointerEvent<HTMLElement>) => {
+    const box = e.currentTarget.getBoundingClientRect()
+    jump(((e.clientX - box.left) / box.width) * duration)
+  }
+  const prev = fr ? 'Tracé précédent' : 'Previous route'
+  const next = fr ? 'Tracé suivant' : 'Next route'
+  const sound = fr ? 'Son de l’aperçu' : 'Preview sound'
+  const size = fr ? 'Agrandir ou réduire' : 'Toggle large preview'
+  return (
+    <section className="timeline">
+      <div className="transport">
+        <div className="timecode">
+          {stamp(time)} <span>/ {stamp(duration)}</span>
+        </div>
+        <div className="buttons">
+          <button title={prev} onClick={() => jump(Math.max(0, index - 1) * step)}>
+            <SkipBack size={16} fill="currentColor" />
+          </button>
+          <button
+            className="play"
+            aria-label={playing ? 'Pause' : fr ? 'Lecture' : 'Play'}
+            onClick={toggle}
+            disabled={!audio}
+          >
+            {playing ? (
+              <Pause size={17} fill="currentColor" />
+            ) : (
+              <Play size={17} fill="currentColor" />
+            )}
+          </button>
+          <button title={next} onClick={() => jump(((index + 1) % routes.length) * step)}>
+            <SkipForward size={16} fill="currentColor" />
+          </button>
+        </div>
+        <div className="buttons end">
+          <button title={sound} aria-pressed={!muted} onClick={mute}>
+            {muted ? <VolumeX /> : <Volume2 />}
+          </button>
+          <button title={size} aria-pressed={expanded} onClick={expand}>
+            {expanded ? <Minimize2 /> : <Maximize2 />}
+          </button>
+        </div>
+      </div>
+      <div
+        className="scrubber"
+        role="slider"
+        aria-label={fr ? 'Position de lecture' : 'Playhead'}
+        aria-valuemin={0}
+        aria-valuemax={duration}
+        aria-valuenow={time}
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if (e.key === 'Home') jump(0)
+          if (e.key === 'End') jump(duration)
+        }}
+        onPointerDown={(e) => {
+          e.currentTarget.setPointerCapture(e.pointerId)
+          seek(e)
+        }}
+        onPointerMove={(e) => {
+          if (e.currentTarget.hasPointerCapture(e.pointerId)) seek(e)
+        }}
+      >
+        <div className="strip">
+          {routes.map((r, i) => (
+            <div key={i} className={index === i ? 'active' : ''}>
+              <RouteIcon route={r} />
+            </div>
+          ))}
+        </div>
+        <div className="wave">{audio && <Wave audio={audio} />}</div>
+        <div className="cursor" style={{ left: progress }} />
+      </div>
+    </section>
+  )
+}

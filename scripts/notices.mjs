@@ -1,0 +1,28 @@
+// Bundle attribution alongside the static site without copying whole packages.
+import { readFile, writeFile } from 'node:fs/promises'
+const notices = [
+  'Third-party software used by Tracebeat',
+  'Mediabunny and its AAC encoder are distributed under MPL-2.0.',
+  'Source and rebuild instructions for the FFmpeg AAC encoder (LGPL-2.1+) are available at',
+  'https://github.com/Vanilagy/mediabunny/tree/v1.66.8/packages/aac-encoder',
+  'https://github.com/FFmpeg/FFmpeg/tree/60a2818f76dcd1fee3155b1791304af104a0fc1b',
+  'The compiled website is built from https://github.com/juulieen/tracebeat.',
+]
+for (const name of [
+  'react',
+  'react-dom',
+  'scheduler',
+  'lucide-react',
+  '@fontsource/barlow-condensed',
+  '@fontsource-variable/inter',
+  'mediabunny',
+  '@mediabunny/aac-encoder',
+]) {
+  const license = await readFile('node_modules/' + name + '/LICENSE', 'utf8')
+  notices.push('\n' + name + '\n', license)
+}
+for (const file of ['COPYING.LGPLv2.1', 'LICENSE.md'])
+  notices.push(
+    await readFile('node_modules/@mediabunny/aac-encoder/licenses/ffmpeg/' + file, 'utf8'),
+  )
+await writeFile('dist/third-party.txt', notices.join('\n'))

@@ -1,0 +1,12 @@
+node_modules/
+dist/
+playwright-report/
+test-results/
+renders/
+*.gpx
+*.fit
+*.tcx
+*.mp4
+*.webm
+.env*
+.DS_Store
