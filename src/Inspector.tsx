@@ -13,7 +13,7 @@ import type { Style } from './scene.ts'
 import { figures, type Cue, type Figure, type Timing } from './timing.ts'
 import { FigureIcon } from './Figures.tsx'
 import { RouteIcon } from './Timeline.tsx'
-import type { Route } from './routes.ts'
+import { RouteSelection, type Selection } from './RouteSelection.tsx'
 import { samples } from './demo.ts'
 
 export type Media = { name: string; url: string; video: boolean }
@@ -83,7 +83,8 @@ function FileRow({ kind, title, subtitle, icon, accept, select, fr }: InputProps
 
 type Props = {
   fr: boolean
-  routes: Route[]
+  selection: Selection
+  setSelection: (s: Selection) => void
   background: Media
   song: Song | null
   timing: Timing
@@ -101,7 +102,8 @@ const colors = ['#ff581b', '#ffffff', '#d5ff47', '#54d9ff', '#cd99ff', '#ff6397'
 
 export function Inspector({
   fr,
-  routes,
+  selection,
+  setSelection,
   background,
   song,
   timing,
@@ -129,6 +131,7 @@ export function Inspector({
     const next = cues.filter((_, i) => i !== index)
     retime({ ...timing, cues: next }, Math.min(index, next.length - 1))
   }
+  const routes = selection.routes
   const demo = routes === samples
   const demoSong = song?.demo
   const demoPhoto = background.url === './ridgeline.png'
@@ -148,7 +151,7 @@ export function Inspector({
             {...props}
             kind="routes"
             accept=".gpx"
-            icon={<RouteIcon route={routes[0]} />}
+            icon={<RouteIcon route={selection.order[0]} />}
             title={
               routes.length +
               ' ' +
@@ -288,7 +291,7 @@ export function Inspector({
         )}
       </section>
       <section className="appearance">
-        <h2>{fr ? 'Tracés' : 'Routes'}</h2>
+        <RouteSelection {...{ fr, selection, setSelection, stop }} />
         <div className="row">
           {fr ? 'Couleur' : 'Color'}
           <div className="swatches">
@@ -301,20 +304,6 @@ export function Inspector({
                 onClick={() => restyle({ ...style, color })}
               >
                 {style.color === color && <Check size={14} strokeWidth={3} />}
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className="row">
-          {fr ? 'Densité' : 'Density'}
-          <div className="density">
-            {[13, 17, 21].map((n, i) => (
-              <button
-                key={n}
-                aria-pressed={style.columns === n}
-                onClick={() => restyle({ ...style, columns: n })}
-              >
-                {(fr ? ['Faible', 'Moy.', 'Forte'] : ['Low', 'Med', 'High'])[i]}
               </button>
             ))}
           </div>

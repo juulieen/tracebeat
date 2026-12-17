@@ -290,8 +290,7 @@ small {
   margin: 0 12px 0 4px;
   font-size: 13px;
 }
-.edit,
-.density {
+.edit {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -299,21 +298,6 @@ small {
 }
 .edit button {
   padding: 3px;
-}
-.density {
-  padding: 3px;
-  gap: 2px;
-  background: #232326;
-  border-radius: 7px;
-}
-.density button {
-  font-size: 12px;
-  border-radius: 5px;
-  padding: 4px 10px;
-}
-.density button[aria-pressed='true'] {
-  background: #424247;
-  color: white;
 }
 .select {
   position: relative;
@@ -372,6 +356,108 @@ small {
 .slider {
   display: grid;
   grid-template-columns: 70px minmax(0, 1fr) 33px;
+}
+.choose {
+  gap: 5px;
+  color: #ff916b;
+  font-size: 12px;
+  font-weight: 570;
+}
+.route-count {
+  grid-template-columns: 70px minmax(0, 1fr) auto;
+}
+.quantity {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.quantity input {
+  padding: 5px 2px 5px 6px;
+  width: 52px;
+  border: 1px solid #414146;
+  border-radius: 6px;
+  color: white;
+  font-weight: 600;
+  background: var(--control);
+  text-align: center;
+}
+.route-count input:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.picker {
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid #38383d;
+  border-radius: 16px;
+  padding: 20px;
+  width: min(610px, 94vw);
+}
+.picker[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 18px;
+  max-height: min(80dvh, 750px);
+}
+.picker::backdrop {
+  background: #08080bc9;
+  backdrop-filter: blur(4px);
+}
+.picker .label {
+  display: flex;
+  align-items: center;
+}
+.picker h2 small {
+  margin-left: 6px;
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 500;
+}
+.choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(91px, 1fr));
+  gap: 8px;
+  overflow: auto;
+  padding: 4px;
+  scrollbar-width: thin;
+}
+.choices button {
+  position: relative;
+  flex-direction: column;
+  border-radius: 9px;
+  background: var(--control);
+  border: 1px solid #37373b;
+  padding: 21px 5px 9px;
+  gap: 5px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.choices button[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: #35221c;
+}
+.choices button:hover {
+  border-color: #ffb99f;
+}
+.choices button span,
+.choices .lucide {
+  position: absolute;
+  top: 6px;
+  left: 8px;
+  color: var(--muted);
+  font-size: 10px;
+}
+.choices button .lucide {
+  left: auto;
+  right: 7px;
+  color: var(--accent);
+}
+.choices svg:not(.lucide) {
+  width: 64px;
+  color: var(--accent);
 }
 output {
   font-variant-numeric: tabular-nums;

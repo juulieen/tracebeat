@@ -4,7 +4,8 @@ import { ArrowUpRight, Download, Languages, LoaderCircle, RectangleVertical, X }
 import { samples } from './demo.ts'
 import { parseGpx, type Route } from './routes.ts'
 import { defaults, excerpt, figures, locate, mark, startOf, type Timing } from './timing.ts'
-import { grid } from './choreography.ts'
+import { arrange } from './choreography.ts'
+import { initialSelection } from './RouteSelection.tsx'
 import { align, analyze } from './music.ts'
 import { loadBackdrop, tile, type Backdrop, type Scene, type Style } from './scene.ts'
 import { Inspector, type Kind, type Media, type Song } from './Inspector.tsx'
@@ -14,7 +15,7 @@ import '@fontsource/barlow-condensed/latin-700-italic.css'
 import './style.css'
 
 const original = { name: 'Afterglow', url: './ridgeline.png', video: false }
-const visual = { color: '#ff581b', size: 84, height: 30, distance: true, night: true, columns: 17 }
+const visual = { color: '#ff581b', size: 84, height: 30, distance: true, night: true }
 const decode = (data: ArrayBuffer) => new OfflineAudioContext(2, 1, 48000).decodeAudioData(data)
 const demo = Promise.all([
   loadBackdrop(original.url),
@@ -26,7 +27,7 @@ const demo = Promise.all([
 
 function App() {
   const [fr, setFr] = useState(navigator.language.startsWith('fr'))
-  const [routes, setRoutes] = useState<Route[]>(samples)
+  const [selection, setSelection] = useState(() => initialSelection(samples))
   const [background, setBackground] = useState<Media>(original)
   const [image, setImage] = useState<Backdrop | null>(null)
   const [song, setSong] = useState<Song | null>(null)
@@ -58,14 +59,27 @@ function App() {
     [auto, edit, music],
   )
   const cues = timing.cues
-  const cells = useMemo(() => grid(style.columns), [style.columns])
+  const { order, count } = selection
+  const plan = useMemo(() => arrange(cues, count), [cues, count])
+  const resolution = count <= 4 ? 640 : count <= 32 ? 320 : 160
+  // Reuse the same canvases while dragging the count slider.
+  const rasterize = useMemo(() => {
+    const cache = new WeakMap<Route, HTMLCanvasElement>()
+    return (route: Route) => {
+      const cached = cache.get(route)
+      if (cached) return cached
+      const canvas = tile(route, style.color, style.distance, resolution)
+      cache.set(route, canvas)
+      return canvas
+    }
+  }, [resolution, style.color, style.distance])
   const tiles = useMemo(
-    () => (image ? routes.map((route) => tile(route, style.color, style.distance)) : []),
-    [routes, style.color, style.distance, image],
+    () => (image ? order.slice(0, count).map(rasterize) : []),
+    [order, count, image, rasterize],
   )
   const scene: Scene | null = useMemo(
-    () => (image && music ? { tiles, cells, background: image, timing, style, music } : null),
-    [tiles, cells, image, timing, style, music],
+    () => (image && music ? { tiles, plan, background: image, timing, style, music } : null),
+    [tiles, plan, image, timing, style, music],
   )
   const player = usePlayer(scene, audio)
   const { index } = locate(cues, player.time)
@@ -98,7 +112,8 @@ function App() {
         e.ctrlKey ||
         e.metaKey ||
         e.target instanceof HTMLInputElement ||
-        e.target instanceof HTMLSelectElement
+        e.target instanceof HTMLSelectElement ||
+        document.querySelector('dialog[open]')
       )
         return
       if (e.code === 'Space' && !(e.target instanceof HTMLButtonElement)) {
@@ -125,7 +140,7 @@ function App() {
       setImage(photo)
       setBackground(original)
       setSong({ name: 'Ridgeline', buffer, demo: true })
-      setRoutes(samples)
+      setSelection(initialSelection(samples))
       setTiming(defaults)
       setAuto(true)
       setStyle(visual)
@@ -203,7 +218,7 @@ function App() {
           )
           return
         }
-        setRoutes(imported)
+        setSelection(initialSelection(imported))
         const skipped = files.length - imported.length
         if (skipped)
           setNotice(
@@ -301,7 +316,8 @@ function App() {
         <Inspector
           {...{
             fr,
-            routes,
+            selection,
+            setSelection,
             background,
             song,
             timing,

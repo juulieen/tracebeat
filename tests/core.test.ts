@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { distance, project } from '../src/routes.ts'
 import { analyze, align, sample } from '../src/music.ts'
 import { defaults, locate, startOf, figures, mark, type Figure } from '../src/timing.ts'
-import { formation, grid } from '../src/choreography.ts'
+import { formation, arrange } from '../src/choreography.ts'
 import { samples } from '../src/demo.ts'
 
 test('one degree at the equator is about 111.2 km, with a short crossing at 180°', () => {
@@ -71,13 +71,14 @@ test('each shot begins at its authored time, independent of route count and musi
   }
 })
 
-test('all densities and figures produce valid poses including a deliberate clear sky', () => {
-  for (const columns of [13, 17, 21]) {
-    const cells = grid(columns)
+test('each figure places exactly the selected routes once, except for a deliberate clear sky', () => {
+  for (const count of [1, 2, 3, 4, 7, 12, 16, 17, 21, 24, 29, 60, 117, 120]) {
     for (const figure of Object.keys(figures) as Figure[]) {
-      const layout = formation([{ figure, seconds: 2 }], cells, 0.5)
+      const layout = formation(arrange([{ figure, seconds: 2 }], count), 0.5)
+      assert.equal(layout.length, count)
+      assert.equal(new Set(layout.map((card) => card.id)).size, count)
       const visible = layout.filter((card) => card.opacity > 0.01)
-      assert.equal(visible.length === 0, figure === 'clear')
+      assert.equal(visible.length, figure === 'clear' ? 0 : count, figure + ' ' + count)
       for (const { x, y, opacity, scale } of layout) {
         assert.ok(Number.isFinite(x + y + opacity + scale))
         assert.ok(opacity >= 0 && opacity <= 1 && scale > 0)
@@ -88,27 +89,27 @@ test('all densities and figures produce valid poses including a deliberate clear
 
 test('transitions converge on the next pose with stable identities even when seeking', () => {
   const { cues } = defaults
-  const cells = grid(17)
+  const plan = arrange(cues, 17)
   for (let i = 1; i < cues.length; i++) {
     const at = startOf(cues, i)
-    const start = formation(cues, cells, at)
-    const previous = formation(cues, cells, at - 0.000001)
+    const start = formation(plan, at)
+    const previous = formation(plan, at - 0.000001)
     for (const card of start) {
       const other = previous[card.id]
       assert.ok(Math.hypot(card.x - other.x, card.y - other.y, card.opacity - other.opacity) < 1e-5)
     }
-    assert.deepEqual(start, formation(cues, cells, at))
+    assert.deepEqual(start, formation(plan, at))
   }
 })
 
 test('moving details never switch an entire card on or off in one video frame', () => {
-  for (const columns of [13, 17, 21]) {
-    const cells = grid(columns)
+  for (const count of [13, 17, 21, 120]) {
     for (const figure of ['eye', 'glass', 'clock'] as const) {
       const cues = [{ figure, seconds: 1.3 }]
-      let previous = formation(cues, cells, 0)
+      const plan = arrange(cues, count)
+      let previous = formation(plan, 0)
       for (let frame = 1; frame < 39; frame++) {
-        const cards = formation(cues, cells, frame / 30)
+        const cards = formation(plan, frame / 30)
         for (const card of cards) {
           const before = previous[card.id]
           assert.ok(Math.abs(card.opacity - before.opacity) < 0.5, figure)
@@ -121,15 +122,15 @@ test('moving details never switch an entire card on or off in one video frame', 
 })
 
 test('the rotating spiral eases into and out of its transition', () => {
-  const cells = grid(17)
   const cues: typeof defaults.cues = [
     { figure: 'spiral', seconds: 2 },
     { figure: 'spiral', seconds: 2 },
   ]
+  const plan = arrange(cues, 17)
   for (const boundary of [1.36, 2]) {
-    const at = formation(cues, cells, boundary)
+    const at = formation(plan, boundary)
     for (const dt of [-0.001, 0.001]) {
-      for (const card of formation(cues, cells, boundary + dt)) {
+      for (const card of formation(plan, boundary + dt)) {
         const other = at[card.id]
         assert.ok(Math.hypot(card.x - other.x, card.y - other.y) < 0.0001)
       }
@@ -223,10 +224,10 @@ test('the same timestamp gives the same positions after a backward seek', () => 
     ],
     48000,
   )
-  const cells = grid(13)
-  const frame = (time: number) => formation(defaults.cues, cells, time, music)
+  const plan = arrange(defaults.cues, 13)
+  const frame = (time: number) => formation(plan, time, music)
   const first = frame(0.6)
   frame(1.7)
   assert.deepEqual(first, frame(0.6))
-  assert.notDeepEqual(first, formation(defaults.cues, cells, 0.6))
+  assert.notDeepEqual(first, formation(plan, 0.6))
 })

@@ -1,6 +1,6 @@
 import { sample, type Music } from './music.ts'
 import type { Timing } from './timing.ts'
-import { formation, grid, ease } from './choreography.ts'
+import { formation, type arrange, ease } from './choreography.ts'
 import type { Route } from './routes.ts'
 
 export type Backdrop = HTMLImageElement | HTMLVideoElement
@@ -10,14 +10,13 @@ export type Style = {
   height: number
   distance: boolean
   night: boolean
-  columns: number
 }
 export type Scene = {
   background: Backdrop
   timing: Timing
   style: Style
   tiles: HTMLCanvasElement[]
-  cells: ReturnType<typeof grid>
+  plan: ReturnType<typeof arrange>
   music: Music
 }
 export const width = 1080,
@@ -75,13 +74,14 @@ export async function seek(clip: HTMLVideoElement, time: number) {
 
 // Rasterize the original GPX only once per style. Every copy stays upright
 // and keeps its distance label as the constellation turns.
-export function tile(route: Route, color: string, distance: boolean) {
+export function tile(route: Route, color: string, distance: boolean, resolution: number) {
   const canvas = document.createElement('canvas')
-  canvas.width = canvas.height = 160
+  canvas.width = canvas.height = resolution
   const ctx = canvas.getContext('2d')!
+  ctx.scale(resolution / 160, resolution / 160)
   ctx.translate(80, distance ? 59 : 80)
   ctx.strokeStyle = color
-  ctx.lineWidth = 12
+  ctx.lineWidth = 9
   ctx.lineCap = ctx.lineJoin = 'round'
   ctx.shadowColor = 'rgba(4,5,20,.62)'
   ctx.shadowBlur = 6
@@ -129,12 +129,11 @@ function backdrop(ctx: CanvasRenderingContext2D, scene: Scene, time: number) {
 }
 
 export function paint(ctx: CanvasRenderingContext2D, scene: Scene, time: number) {
-  const { tiles, cells, timing, style, music } = scene
+  const { tiles, plan, style, music } = scene
   ctx.save()
   ctx.scale(ctx.canvas.width / width, ctx.canvas.height / height)
   backdrop(ctx, scene, time)
   const half = (width * style.size) / 200
-  const size = half * cells[0].gap
   ctx.translate(width / 2, (height * style.height) / 100)
   const bass = sample(music.bass, time)
   const hit = sample(music.attack, time)
@@ -143,13 +142,13 @@ export function paint(ctx: CanvasRenderingContext2D, scene: Scene, time: number)
   // Keep the entire shape on one smooth pulse. Only the tile sizes and
   // brightness carry the delayed wave, so adjacent rows stay aligned.
   const scale = half * (0.945 + 0.036 * bass + 0.045 * hit)
-  for (const card of formation(timing.cues, cells, time, music)) {
+  for (const card of formation(plan, time, music)) {
     if (card.opacity <= 0.001) continue
-    const tile = tiles[card.id % tiles.length]
+    const tile = tiles[card.id]
     const radius = Math.hypot(card.x, card.y)
     const sparkle = sample(music.light, time - 0.104 * radius)
     const ripple = sample(music.attack, time - 0.13 * radius)
-    const side = card.scale * size * (0.96 + 0.07 * sparkle + 0.1 * ripple)
+    const side = card.scale * half * (0.96 + 0.07 * sparkle + 0.1 * ripple)
     ctx.globalAlpha = card.opacity * (0.22 + 0.78 * presence) * (0.86 + 0.14 * sparkle)
     ctx.drawImage(tile, card.x * scale - side / 2, card.y * scale - side / 2, side, side)
   }
