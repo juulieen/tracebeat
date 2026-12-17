@@ -11,6 +11,18 @@
     <link rel="icon" href="./mark.svg" />
     <link rel="help" title="Third-party licenses" href="./third-party.txt" />
     <title>Tracebeat · GPX reel studio</title>
+    <script>
+      // Only count the public studio. Keep query strings and fragments out of the page URL.
+      const studio = 'https://juulieen.github.io/tracebeat/'
+      if (location.origin + location.pathname === studio) {
+        const script = document.createElement('script')
+        script.async = true
+        script.src = 'https://plausible.juulieen.fr/js/script.manual.js'
+        script.dataset.domain = location.hostname
+        script.onload = () => window.plausible?.('pageview', { url: studio })
+        document.head.append(script)
+      }
+    </script>
   </head>
   <body style="margin: 0; background: #101012">
     <div id="root"></div>

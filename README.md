@@ -60,6 +60,8 @@ The editor supports up to four minutes, or 3:54 with complete demo passes. If th
 
 The app reads your files in browser memory. File import and video export require no account or upload. The shape of a route can still reveal a familiar place. Check it before sharing.
 
+The public GitHub Pages studio uses self-hosted Plausible at `plausible.juulieen.fr` for traffic and engagement statistics. Both the studio and its GPX importer count as `/tracebeat/`. The reported page URL excludes query strings and fragments. Tracebeat sends no filenames, GPS tracks, media or editing events to Plausible. Local builds and offline copies skip analytics.
+
 Select GPX, FIT or TCX files together, including gzip-compressed recordings. Tracebeat reads them one at a time and keeps a compact outline for each usable track. It prepares images for the current and upcoming routes as you play or seek. Each recording can be up to 20 MB before and after decompression.
 
 ## Strava
