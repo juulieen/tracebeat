@@ -1,6 +1,7 @@
 import { sample, type Music } from './music.ts'
 import { locate, startOf, type Cue } from './timing.ts'
 import { layout, positions, type Track } from './layout.ts'
+import { travelTime } from './rotation.ts'
 
 const { sin, min, max, abs } = Math
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
@@ -62,7 +63,7 @@ export function formation(plan: ReturnType<typeof arrange>, time: number, music?
   const next = cues[index + 1]
   // Use the last part of each shot to travel. The next shot starts exactly
   // on its authored time, so seeking to any chapter shows the complete shape.
-  const travel = next ? min(0.42, 0.64 / current.seconds) : 0
+  const travel = travelTime(cues, index) / current.seconds
   const start = startOf(cues, index)
   const span = current.seconds * (1 - travel)
   if (phase < 1 - travel || !next) {

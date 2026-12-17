@@ -5,6 +5,7 @@ import { samples } from './demo.ts'
 import { parseGpx, type Route } from './routes.ts'
 import { defaults, excerpt, figures, locate, mark, startOf, type Timing } from './timing.ts'
 import { arrange } from './choreography.ts'
+import { rotation } from './rotation.ts'
 import { initialSelection } from './RouteSelection.tsx'
 import { align, analyze } from './music.ts'
 import { loadBackdrop, tile, type Backdrop, type Scene, type Style } from './scene.ts'
@@ -59,9 +60,11 @@ function App() {
     [auto, edit, music],
   )
   const cues = timing.cues
-  const { order, count } = selection
+  const { order, count, cycling, poolSize } = selection
+  const total = cycling ? poolSize : count
+  const slots = useMemo(() => rotation(cues, count, total), [cues, count, total])
   const plan = useMemo(() => arrange(cues, count), [cues, count])
-  const resolution = count <= 4 ? 640 : count <= 32 ? 320 : 160
+  const resolution = count <= 4 && total <= 32 ? 640 : count <= 32 ? 320 : 160
   // Reuse the same canvases while dragging the count slider.
   const rasterize = useMemo(() => {
     const cache = new WeakMap<Route, HTMLCanvasElement>()
@@ -74,12 +77,12 @@ function App() {
     }
   }, [resolution, style.color, style.distance])
   const tiles = useMemo(
-    () => (image ? order.slice(0, count).map(rasterize) : []),
-    [order, count, image, rasterize],
+    () => (image ? order.slice(0, total).map(rasterize) : []),
+    [order, total, image, rasterize],
   )
   const scene: Scene | null = useMemo(
-    () => (image && music ? { tiles, plan, background: image, timing, style, music } : null),
-    [tiles, plan, image, timing, style, music],
+    () => (image && music ? { tiles, slots, plan, background: image, timing, style, music } : null),
+    [tiles, slots, plan, image, timing, style, music],
   )
   const player = usePlayer(scene, audio)
   const { index } = locate(cues, player.time)

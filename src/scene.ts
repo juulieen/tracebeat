@@ -2,6 +2,7 @@ import { sample, type Music } from './music.ts'
 import type { Timing } from './timing.ts'
 import { formation, type arrange, ease } from './choreography.ts'
 import type { Route } from './routes.ts'
+import { routeAt, type rotation } from './rotation.ts'
 
 export type Backdrop = HTMLImageElement | HTMLVideoElement
 export type Style = {
@@ -17,6 +18,7 @@ export type Scene = {
   style: Style
   tiles: HTMLCanvasElement[]
   plan: ReturnType<typeof arrange>
+  slots: ReturnType<typeof rotation>
   music: Music
 }
 export const width = 1080,
@@ -144,12 +146,14 @@ export function paint(ctx: CanvasRenderingContext2D, scene: Scene, time: number)
   const scale = half * (0.945 + 0.036 * bass + 0.045 * hit)
   for (const card of formation(plan, time, music)) {
     if (card.opacity <= 0.001) continue
-    const tile = tiles[card.id]
+    const { index, dip } = routeAt(scene.slots, card.id, time)
+    const tile = tiles[index]
     const radius = Math.hypot(card.x, card.y)
     const sparkle = sample(music.light, time - 0.104 * radius)
     const ripple = sample(music.attack, time - 0.13 * radius)
-    const side = card.scale * half * (0.96 + 0.07 * sparkle + 0.1 * ripple)
-    ctx.globalAlpha = card.opacity * (0.22 + 0.78 * presence) * (0.86 + 0.14 * sparkle)
+    const side = card.scale * half * (0.96 + 0.07 * sparkle + 0.1 * ripple) * (1 - 0.24 * dip)
+    ctx.globalAlpha =
+      card.opacity * (0.22 + 0.78 * presence) * (0.86 + 0.14 * sparkle) * (1 - 0.45 * dip)
     ctx.drawImage(tile, card.x * scale - side / 2, card.y * scale - side / 2, side, side)
   }
   ctx.restore()

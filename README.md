@@ -10,7 +10,7 @@ An eye blinks above the mountains. It turns into an hourglass, then a clock. Loo
 
 ## Make your own
 
-1. **Choose your routes.** Import GPX files or try the 24 fictional demo routes. Tracebeat starts with up to 16. In **Routes**, drag **Count** or type a number. Use **Choose** to pick individual routes by their outline and distance. Each selected file appears once in every figure.
+1. **Choose your routes.** Import GPX files or try the 24 fictional demo routes. Tracebeat starts with up to 16. In **Routes**, drag **Count** or type a number. Use **Choose** to pick individual routes by their outline and distance.
 2. **Pick a backdrop.** Drop a photo or video onto the second media tile. The editor center-crops it to 9:16. Adjust the height and size to fit the sky. Turn off Nightfall to preserve your original lighting.
 3. **Choose the soundtrack.** Drop a song onto Music and set the start of your excerpt. The backdrop is muted. To use its audio, select the same video in Music if your browser can decode it. Short files loop.
 4. **Edit the choreography.** Scrub the timeline to select a figure. Change it in the dropdown, add another, or choose Empty sky for a pause. Each of the 1–12 figures can last from 0.5 to 10 seconds.
@@ -18,6 +18,12 @@ An eye blinks above the mountains. It turns into an hourglass, then a clock. Loo
 6. **Export.** Download a 1080 × 1920 video at 30 fps. Desktop Chrome is the tested MP4 path. The editor tries WebM if H.264 encoding is unavailable.
 
 Press **Space** to play or pause and **← / →** to step through figures. The interface supports English and French.
+
+### Show a whole season of runs
+
+Turn on **Cycle through routes** to include the full collection. Use **Choose** to narrow it down, then set **On screen** to the number you want to see at once. For example, with 100 runs and 16 spots, the first figure shows 16 runs and the next transitions introduce the remaining 84. Each distance changes with its route.
+
+Tracebeat staggers the swaps during transitions and keeps some routes in place across figures. If the edit has too few figures, it also swaps routes during the longest shots. Give large collections enough time to read each run. Switch cycling off to keep the same set throughout.
 
 ## How the music drives the animation
 

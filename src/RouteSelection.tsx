@@ -4,7 +4,13 @@ import type { Route } from './routes.ts'
 import { RouteIcon } from './Timeline.tsx'
 
 export function initialSelection(routes: Route[]) {
-  return { routes, order: routes, count: Math.min(16, routes.length) }
+  return {
+    routes,
+    order: routes,
+    count: Math.min(16, routes.length),
+    cycling: false,
+    poolSize: routes.length,
+  }
 }
 export type Selection = ReturnType<typeof initialSelection>
 
@@ -16,12 +22,22 @@ type Props = {
 }
 
 export function RouteSelection({ fr, selection, setSelection, stop }: Props) {
-  const { routes, order, count } = selection
+  const { routes, order, count, cycling, poolSize } = selection
+  const limit = cycling ? poolSize : routes.length
   const dialog = useRef<HTMLDialogElement>(null)
   const [picked, setPicked] = useState<Route[] | null>(null)
   const [draft, setDraft] = useState<string | null>(null)
   const title = fr ? 'Choisir les tracés' : 'Choose routes'
-  const label = fr ? 'Nombre de tracés' : 'Route count'
+  const label = cycling
+    ? fr
+      ? 'Nombre de tracés à l’écran'
+      : 'Route count on screen'
+    : fr
+      ? 'Nombre de tracés'
+      : 'Route count'
+  function resize(value: number) {
+    setSelection({ ...selection, count: value, poolSize: Math.max(poolSize, value) })
+  }
   function close() {
     dialog.current?.close()
     setPicked(null)
@@ -35,7 +51,7 @@ export function RouteSelection({ fr, selection, setSelection, stop }: Props) {
           aria-label={title}
           onClick={() => {
             stop()
-            setPicked(order.slice(0, count))
+            setPicked(order.slice(0, cycling ? poolSize : count))
             dialog.current?.showModal()
           }}
         >
@@ -44,30 +60,31 @@ export function RouteSelection({ fr, selection, setSelection, stop }: Props) {
         </button>
       </div>
       <div className="row slider route-count">
-        <label htmlFor="route-count">{fr ? 'Nombre' : 'Count'}</label>
+        <label htmlFor="route-count">
+          {cycling ? (fr ? 'À l’écran' : 'On screen') : fr ? 'Nombre' : 'Count'}
+        </label>
         <input
           id="route-count"
           type="range"
           min="1"
-          max={routes.length}
+          max={limit}
           value={count}
-          disabled={routes.length === 1}
+          disabled={limit === 1}
           aria-label={label}
-          onChange={(e) => setSelection({ ...selection, count: Number(e.target.value) })}
+          onChange={(e) => resize(Number(e.target.value))}
         />
         <div className="quantity">
           <input
             type="number"
             min="1"
-            max={routes.length}
-            disabled={routes.length === 1}
+            max={limit}
+            disabled={limit === 1}
             aria-label={label}
             value={draft ?? count}
             onChange={(e) => {
               const n = e.currentTarget.valueAsNumber
               setDraft(e.currentTarget.value)
-              if (Number.isInteger(n) && n >= 1 && n <= routes.length)
-                setSelection({ ...selection, count: n })
+              if (Number.isInteger(n) && n >= 1 && n <= limit) resize(n)
             }}
             onFocus={(e) => e.target.select()}
             onKeyDown={(e) => {
@@ -75,16 +92,24 @@ export function RouteSelection({ fr, selection, setSelection, stop }: Props) {
             }}
             onBlur={(e) => {
               const n = e.currentTarget.valueAsNumber
-              const value = Number.isFinite(n)
-                ? Math.max(1, Math.min(routes.length, Math.round(n)))
-                : count
+              const value = Number.isFinite(n) ? Math.max(1, Math.min(limit, Math.round(n))) : count
               setDraft(null)
-              if (value !== count) setSelection({ ...selection, count: value })
+              if (value !== count) resize(value)
             }}
           />
-          <span>/ {routes.length}</span>
+          <span>/ {limit}</span>
         </div>
       </div>
+      <label className="row">
+        {fr ? 'Faire défiler les tracés' : 'Cycle through routes'}
+        <input
+          type="checkbox"
+          role="switch"
+          checked={cycling}
+          disabled={routes.length < 2}
+          onChange={(e) => setSelection({ ...selection, cycling: e.target.checked })}
+        />
+      </label>
       <dialog ref={dialog} className="picker" aria-label={title} onCancel={() => setPicked(null)}>
         {picked && (
           <>
@@ -134,7 +159,9 @@ export function RouteSelection({ fr, selection, setSelection, stop }: Props) {
                   setSelection({
                     routes,
                     order: [...picked, ...routes.filter((r) => !picked.includes(r))],
-                    count: picked.length,
+                    cycling,
+                    poolSize: cycling ? picked.length : routes.length,
+                    count: cycling ? Math.min(count, picked.length) : picked.length,
                   })
                   close()
                 }}
