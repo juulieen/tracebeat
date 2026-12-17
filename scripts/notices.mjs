@@ -8,6 +8,10 @@ const notices = [
   'https://github.com/FFmpeg/FFmpeg/tree/60a2818f76dcd1fee3155b1791304af104a0fc1b',
   'The compiled website is built from https://github.com/juulieen/tracebeat.',
 ]
+notices.push(
+  'fft.js',
+  (await readFile('node_modules/fft.js/README.md', 'utf8')).split('#### LICENSE').at(-1),
+)
 for (const name of [
   'react',
   'react-dom',

@@ -5,18 +5,19 @@ import {
   Check,
   ChevronDown,
   LockKeyhole,
-  Minus,
+  Trash2,
   Plus,
   RotateCcw,
 } from 'lucide-react'
 import type { Style } from './scene.ts'
-import type { Timing } from './timing.ts'
+import { figures, type Cue, type Figure, type Timing } from './timing.ts'
+import { FigureIcon } from './Figures.tsx'
 import { RouteIcon } from './Timeline.tsx'
 import type { Route } from './routes.ts'
 import { samples } from './demo.ts'
 
 export type Media = { name: string; url: string; video: boolean }
-export type Song = { name: string; buffer: AudioBuffer }
+export type Song = { name: string; buffer: AudioBuffer; demo?: boolean }
 export type Kind = 'routes' | 'background' | 'song'
 type InputProps = {
   title: string
@@ -89,7 +90,11 @@ type Props = {
   style: Style
   select: InputProps['select']
   reset: () => void
-  retime: (t: Timing) => void
+  retime: (t: Timing, selected?: number) => void
+  index: number
+  stop: () => void
+  auto: boolean
+  toggleAuto: () => void
   restyle: (style: Style) => void
 }
 const colors = ['#ff581b', '#ffffff', '#d5ff47', '#54d9ff', '#cd99ff', '#ff6397']
@@ -104,14 +109,28 @@ export function Inspector({
   select,
   reset,
   retime,
+  index,
+  stop,
+  auto,
+  toggleAuto,
   restyle,
 }: Props) {
-  const [bpm, setBpm] = useState<string | null>(null)
-  function tempo(value: number) {
-    retime({ ...timing, bpm: Math.max(40, Math.min(240, Math.round(value))) })
+  const cues = timing.cues
+  const cue = cues[index]
+  function update(patch: Partial<Cue>) {
+    retime({ ...timing, cues: cues.map((old, i) => (i === index ? { ...old, ...patch } : old)) })
+  }
+  function insert() {
+    const next = cues.slice()
+    next.splice(index + 1, 0, { figure: 'heart', seconds: 2 })
+    retime({ ...timing, cues: next }, index + 1)
+  }
+  function remove() {
+    const next = cues.filter((_, i) => i !== index)
+    retime({ ...timing, cues: next }, Math.min(index, next.length - 1))
   }
   const demo = routes === samples
-  const demoSong = song?.name === 'Ridgeline'
+  const demoSong = song?.demo
   const demoPhoto = background.url === './ridgeline.png'
   const props = { fr, select }
   return (
@@ -157,63 +176,90 @@ export function Inspector({
           <FileRow
             {...props}
             kind="song"
-            accept="audio/*"
+            accept="audio/*,video/*"
             icon={<AudioLines />}
             title={song?.name ?? '…'}
             subtitle={
               (fr ? 'Musique' : 'Music') +
-              (demoSong ? ' · 120 BPM' : song ? ' · ' + song.buffer.duration.toFixed(1) + ' s' : '')
+              (song ? ' · ' + Number(song.buffer.duration.toFixed(1)) + ' s' : '')
             }
           />
         </div>
       </section>
       <section>
-        <h2>{fr ? 'Rythme' : 'Timing'}</h2>
-        <div className="tempo">
+        <div className="label">
+          <h2>{fr ? 'Chorégraphie' : 'Choreography'}</h2>
+          <div className="edit">
+            <button
+              title={fr ? 'Supprimer la figure' : 'Delete figure'}
+              disabled={cues.length === 1}
+              onClick={remove}
+            >
+              <Trash2 size={15} />
+            </button>
+            <button
+              title={fr ? 'Ajouter une figure' : 'Add figure'}
+              disabled={cues.length === 12}
+              onClick={insert}
+            >
+              <Plus size={18} />
+            </button>
+          </div>
+        </div>
+        <div className="timing">
           <label>
-            <span>Tempo</span>
-            <div className="stepper">
-              <button aria-label="-1 BPM" onClick={() => tempo(timing.bpm - 1)}>
-                <Minus size={14} />
-              </button>
-              <input
-                type="number"
-                min={40}
-                max={240}
-                aria-label="BPM"
-                value={bpm ?? timing.bpm}
-                onChange={(e) => setBpm(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') e.currentTarget.blur()
-                }}
-                onBlur={() => {
-                  if (bpm) tempo(Number(bpm))
-                  setBpm(null)
-                }}
-              />
-              <small>BPM</small>
-              <button aria-label="+1 BPM" onClick={() => tempo(timing.bpm + 1)}>
-                <Plus size={14} />
-              </button>
-            </div>
-          </label>
-          <label>
-            <span>{fr ? 'Par tracé' : 'Per route'}</span>
+            <span>
+              Figure {index + 1} / {cues.length}
+            </span>
             <div className="select">
+              <FigureIcon figure={cue.figure} />
               <select
-                value={timing.beats}
-                onChange={(e) => retime({ ...timing, beats: Number(e.target.value) })}
+                aria-label="Figure"
+                value={cue.figure}
+                onFocus={stop}
+                onChange={(e) => update({ figure: e.target.value as Figure })}
               >
-                {[1, 2, 4, 8].map((n) => (
-                  <option key={n} value={n}>
-                    {n} {fr ? 'temps' : n === 1 ? 'beat' : 'beats'}
+                {(Object.keys(figures) as Figure[]).map((figure) => (
+                  <option key={figure} value={figure}>
+                    {figures[figure][fr ? 1 : 0]}
                   </option>
                 ))}
               </select>
               <ChevronDown size={15} />
             </div>
           </label>
+          <label>
+            <span>{fr ? 'Durée' : 'Duration'}</span>
+            <div className="length">
+              <input
+                aria-label={fr ? 'Durée de la figure' : 'Figure duration'}
+                key={index + '-' + cue.seconds}
+                type="number"
+                step=".01"
+                min=".5"
+                max="10"
+                defaultValue={cue.seconds}
+                onFocus={stop}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') e.currentTarget.blur()
+                }}
+                onBlur={(e) => {
+                  const raw = e.target.valueAsNumber
+                  const seconds = Number.isFinite(raw)
+                    ? Math.min(10, Math.max(0.5, Math.round(raw * 100) / 100))
+                    : cue.seconds
+                  e.target.value = String(seconds)
+                  if (seconds !== cue.seconds) update({ seconds })
+                }}
+              />
+              <small>s</small>
+            </div>
+          </label>
         </div>
+        <label className="row sync">
+          {fr ? 'Caler les coupes sur la musique' : 'Sync cuts to music'}
+          <input type="checkbox" role="switch" checked={auto} onChange={toggleAuto} />
+        </label>
         {song && !demoSong && (
           <label className="row start">
             {fr ? 'Début du son (s)' : 'Audio start (s)'}
@@ -222,13 +268,18 @@ export function Inspector({
               min="0"
               max={song.buffer.duration}
               step=".01"
-              value={timing.start}
-              onChange={(e) =>
+              defaultValue={timing.start}
+              key={song.name + timing.start}
+              onFocus={stop}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') e.currentTarget.blur()
+              }}
+              onBlur={(e) =>
                 retime({
                   ...timing,
                   start: Math.min(
                     Math.max(0, song.buffer.duration - 0.01),
-                    Math.max(0, Number(e.target.value)),
+                    Math.max(0, Math.round(Number(e.target.value) * 100) / 100),
                   ),
                 })
               }
@@ -237,7 +288,7 @@ export function Inspector({
         )}
       </section>
       <section className="appearance">
-        <h2>{fr ? 'Style du tracé' : 'Route style'}</h2>
+        <h2>{fr ? 'Tracés' : 'Routes'}</h2>
         <div className="row">
           {fr ? 'Couleur' : 'Color'}
           <div className="swatches">
@@ -254,15 +305,27 @@ export function Inspector({
             ))}
           </div>
         </div>
+        <div className="row">
+          {fr ? 'Densité' : 'Density'}
+          <div className="density">
+            {[13, 17, 21].map((n, i) => (
+              <button
+                key={n}
+                aria-pressed={style.columns === n}
+                onClick={() => restyle({ ...style, columns: n })}
+              >
+                {(fr ? ['Faible', 'Moy.', 'Forte'] : ['Low', 'Med', 'High'])[i]}
+              </button>
+            ))}
+          </div>
+        </div>
         {(['size', 'height'] as const).map((key) => (
           <label className="row slider" key={key}>
-            <span>
-              {key === 'size' ? (fr ? 'Taille' : 'Size') : fr ? 'Position Y' : 'Position Y'}
-            </span>
+            <span>{key === 'size' ? (fr ? 'Taille' : 'Size') : fr ? 'Hauteur' : 'Height'}</span>
             <input
               type="range"
-              min={key === 'size' ? 22 : 21}
-              max={key === 'size' ? 82 : 72}
+              min={key === 'size' ? 40 : 25}
+              max={key === 'size' ? 94 : 73}
               value={style[key]}
               onChange={(e) => restyle({ ...style, [key]: Number(e.target.value) })}
             />
@@ -276,6 +339,15 @@ export function Inspector({
             role="switch"
             checked={style.distance}
             onChange={(e) => restyle({ ...style, distance: e.target.checked })}
+          />
+        </label>
+        <label className="row">
+          {fr ? 'Tombée de la nuit' : 'Nightfall'}
+          <input
+            type="checkbox"
+            role="switch"
+            checked={style.night}
+            onChange={(e) => restyle({ ...style, night: e.target.checked })}
           />
         </label>
       </section>

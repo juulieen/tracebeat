@@ -2,7 +2,7 @@ import { checkVideo } from './check-video.ts'
 import { expect, test } from '@playwright/test'
 import { mkdir } from 'node:fs/promises'
 
-test('the demo plays, seeks by beat and exports with no network uploads', async ({ page }) => {
+test('the demo plays, seeks by figure and exports with no network uploads', async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', (err) => errors.push(err.message))
   page.on('console', (msg) => {
@@ -22,22 +22,48 @@ test('the demo plays, seeks by beat and exports with no network uploads', async 
   await mkdir('renders', { recursive: true })
   await page.screenshot({ path: 'renders/studio.png' })
   await page.getByRole('button', { name: 'Play', exact: true }).click()
-  await expect(page.locator('.counter')).not.toContainText('01 /')
+  await expect(page.locator('.counter')).toContainText('Grid', { timeout: 10000 })
   await page.getByRole('button', { name: 'Pause', exact: true }).click()
   await page.getByRole('slider', { name: 'Playhead' }).focus()
   await page.keyboard.press('Home')
   await page.keyboard.press('ArrowRight')
-  await expect(page.locator('.counter')).toHaveText('02 / 24')
+  await expect(page.locator('.counter')).toContainText('Grid')
+  const snapshots = []
+  for (let i = 1; i < 10; i++) {
+    if (i > 1) await page.keyboard.press('ArrowRight')
+    const time = Number(
+      await page.getByRole('slider', { name: 'Playhead' }).getAttribute('aria-valuenow'),
+    )
+    expect(
+      Math.abs(time - [0, 1.93, 3.08, 4.23, 6.24, 7.71, 9.56, 11.84, 13.66, 16.12][i]),
+    ).toBeLessThan(0.035)
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        ),
+    )
+    const mask = await page.locator('canvas').evaluate((c: HTMLCanvasElement) => {
+      const pixels = c.getContext('2d')!.getImageData(0, 0, 720, 720).data
+      const bins = Array(144).fill(0)
+      for (let j = 0; j < 720 * 720; j++) {
+        if (pixels[4 * j] > pixels[4 * j + 2] + 45 && pixels[4 * j] > 95)
+          bins[Math.floor(j / 43200) * 12 + Math.floor((j % 720) / 60)]++
+      }
+      return bins
+    })
+    snapshots.push({ time, mask })
+  }
   await page.setViewportSize({ width: 390, height: 844 })
   await page.screenshot({ path: 'renders/mobile.png', fullPage: true })
   await page.setViewportSize({ width: 1366, height: 768 })
   await page.screenshot({ path: 'renders/laptop.png' })
-  const result = page.waitForEvent('download', { timeout: 80000 })
+  const result = page.waitForEvent('download', { timeout: 155000 })
   await page.getByRole('button', { name: 'Export' }).click()
   const file = await result
   expect(file.suggestedFilename()).toBe('tracebeat.mp4')
   await file.saveAs('renders/tracebeat.mp4')
-  checkVideo('renders/tracebeat.mp4')
+  checkVideo('renders/tracebeat.mp4', snapshots)
   expect(errors).toEqual([])
   expect(requests).toEqual([])
 })
@@ -83,7 +109,7 @@ test('local GPX, audio, video, style, seek and reset work in French', async ({
   await expect(page.getByRole('status').filter({ has: page.locator('button') })).toContainText(
     'Aucun parcours',
   )
-  await expect(page.locator('.counter')).toHaveText('01 / 24')
+  await expect(page.locator('.routes + .fileinfo')).toContainText('24 tracés')
   await page.getByRole('button', { name: 'Lecture', exact: true }).click()
   await tracks.setInputFiles([
     route('run10.gpx', '<gpx><rte><rtept lat="1" lon="2"/><rtept lat="1.02" lon="2"/></rte></gpx>'),
@@ -96,28 +122,44 @@ test('local GPX, audio, video, style, seek and reset work in French', async ({
   await expect(page.getByRole('status').filter({ has: page.locator('button') })).toContainText(
     '1 fichier',
   )
-  await expect(page.locator('.counter')).toHaveText('01 / 02')
+  await expect(page.locator('.routes + .fileinfo')).toContainText('2 tracés')
   await expect(page.getByRole('button', { name: 'Lecture', exact: true })).toBeVisible()
-  await expect(page.locator('.strip polyline').first()).toHaveAttribute('points', '10,50 110,50')
+  await expect(page.locator('.routes polyline').first()).toHaveAttribute('points', '10,50 110,50')
   await page.getByLabel('Importer de la musique').setInputFiles('public/ridgeline.mp3')
-  await expect(page.getByRole('status').filter({ has: page.locator('button') })).toContainText(
-    'estimés',
-  )
-  await expect(page.getByRole('spinbutton', { name: 'BPM', exact: true })).toHaveValue('120')
+  const sync = page.getByRole('switch', { name: 'Caler les coupes sur la musique' })
+  await expect(sync).toBeChecked()
+  await expect(page.locator('.wave i').first()).toBeVisible()
   await page.getByLabel('Importer une photo ou vidéo').setInputFiles(clip)
   await expect(page.locator('.overlay')).toHaveCount(0)
-  await page.getByRole('combobox').selectOption('2')
+  await page.getByRole('combobox').selectOption('spiral')
   await page.getByTitle('#d5ff47').click()
-  await page.getByRole('switch').click()
-  await expect(page.locator('.timecode')).toContainText('00:02.0')
-  await page.getByTitle('Tracé suivant').click()
-  await expect(page.locator('.counter')).toHaveText('02 / 02')
+  await page.getByRole('switch', { name: 'Distance (km)' }).click()
+  await expect(page.locator('.timecode')).toContainText('00:18.0')
+  await page.getByTitle('Figure suivante').click()
+  await expect(page.locator('.counter')).toContainText('Grille')
+  const scrubber = page.locator('.scrubber')
+  const box = (await scrubber.boundingBox())!
+  await page.mouse.click(box.x + box.width * 0.1, box.y + 10)
+  await page.keyboard.press('m')
+  await expect(sync).not.toBeChecked()
+  await page.getByRole('slider', { name: 'Position de lecture' }).focus()
+  await page.keyboard.press('Home')
+  const seconds = page.getByRole('spinbutton', { name: 'Durée de la figure' })
+  expect(Number(await seconds.inputValue())).toBeCloseTo(1.8, 1)
+  await page.getByTitle('Ajouter une figure').click()
+  await expect(page.locator('.counter')).toContainText('Cœur')
+  await expect(page.locator('.strip div')).toHaveCount(11)
+  for (let i = 0; i < 9; i++) await page.getByTitle('Supprimer la figure').click()
+  await expect(page.locator('.strip div')).toHaveCount(2)
+  await seconds.fill('1.4')
+  await seconds.press('Enter')
+  await expect(seconds).toHaveValue('1.4')
   const result = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Exporter' }).click()
   await (await result).saveAs('renders/custom.mp4')
   await page.getByRole('button', { name: 'Réinitialiser' }).click()
-  await expect(page.locator('.counter')).toHaveText('01 / 24')
-  await expect(page.getByRole('switch')).toBeChecked()
+  await expect(page.locator('.routes + .fileinfo')).toContainText('24 tracés')
+  await expect(sync).toBeChecked()
   expect(errors).toEqual([])
   expect(network).toEqual([])
 })

@@ -1,40 +1,39 @@
 # Tracebeat
 
-**24 runs. 12 seconds. One route on every beat.**
+**Turn your runs into a light show in the sky.**
 
-Turn a folder of GPX files into a vertical video. Pick a shot with plenty of sky, drop in a song and let your routes take turns above the horizon.
+An eye blinks above the mountains. It turns into an hourglass, then a clock. Look closer and every little orange light is a GPS route. Tracebeat choreographs them to your music and exports a vertical video, entirely in your browser.
 
-**[Open the studio and press play ↗](https://juulieen.github.io/tracebeat/)**  ·  [Watch the 12-second MP4 with sound](https://juulieen.github.io/tracebeat/tracebeat.mp4)  ·  [How the timing works](#how-the-timing-works)  ·  [Run locally](#run-locally)
+**[Open the studio ↗](https://juulieen.github.io/tracebeat/)**  ·  [Watch the 18-second demo with sound](https://juulieen.github.io/tracebeat/tracebeat.mp4)  ·  [How the music drives the animation](#how-the-music-drives-the-animation)  ·  [Run locally](#run-locally)
 
-[![Tracebeat switching between orange GPS routes over a mountain sunset, with a matching timeline and waveform](docs/studio.webp)](https://juulieen.github.io/tracebeat/)
+[![Miniature GPS routes gather into moving shapes over a mountain sunset in Tracebeat](docs/studio.webp)](https://juulieen.github.io/tracebeat/)
 
 ## Make your own
 
-1. **Pick your runs.** Select several GPX files exported from Strava or a GPS watch. One file becomes one silhouette. Files sort by name, so you can put `run-2.gpx` before `run-10.gpx`.
-2. **Choose a backdrop.** Drop a photo or video onto the second media tile. Tracebeat center-crops it to 9:16. Adjust the route size and height to fit the sky.
-3. **Set the beat.** Add a song. Check the estimated BPM and the starting point by ear. Try two beats per route for a slower cut. Short audio and video clips loop, and the background video's own sound is muted.
-4. **Export.** Download a 1080 × 1920 video at 30 fps. Use desktop Chrome for the tested MP4 path. The editor tries WebM if H.264 encoding is unavailable.
+1. **Bring your routes.** Select GPX files from Strava or a GPS watch. Tracebeat repeats them to fill out each shape. Try the 24 fictional demo routes first.
+2. **Pick a backdrop.** Drop a photo or video onto the second media tile. The editor center-crops it to 9:16. Adjust the height, size and density to fit the sky. Turn off Nightfall to preserve your original lighting.
+3. **Choose the soundtrack.** Drop a song onto Music and set the start of your excerpt. The backdrop is muted. To use its audio, select the same video in Music if your browser can decode it. Short files loop.
+4. **Edit the choreography.** Scrub the timeline to select a figure. Change it in the dropdown, add another, or choose Empty sky for a pause. Each of the 1–12 figures can last from 0.5 to 10 seconds.
+5. **Fine-tune by ear.** Press **M** or tap the diamond to move the nearest transition to the playhead. Only the two neighboring durations change. Manual timing edits lock the cuts. Switch **Sync cuts to music** back on to find nearby accents again.
+6. **Export.** Download a 1080 × 1920 video at 30 fps. Desktop Chrome is the tested MP4 path. The editor tries WebM if H.264 encoding is unavailable.
 
-Press **Space** to play or pause and **← / →** to step through routes. The interface supports English and French.
+Press **Space** to play or pause and **← / →** to step through figures. The interface supports English and French.
 
-## How the timing works
+## How the music drives the animation
 
-The same [scene renderer](src/scene.ts) draws both the preview and the export. They use different clocks.
+**When to change shape.** Every 10 ms, the [audio analyzer](src/music.ts) measures the spectrum of the selected excerpt using a windowed FFT. A new note can produce an attack even at constant volume. Peaks stand out more when they follow a rest or introduce a bass hit. Each transition can move to a prominent nearby peak, keeping the total duration fixed. If the detector finds nothing convincing, the original time stays in place.
 
-- **Preview** reads elapsed time from Web Audio. After a dropped frame, the next repaint lands on the current beat.
-- **Export** samples the scene at `frame / 30` seconds. [Mediabunny](https://github.com/Vanilagy/mediabunny) encodes and muxes the canvas frames and the same audio excerpt into a local download.
+**How the shapes move.** Low frequencies expand the formation. High frequencies send a ripple across the routes. Quieter passages slow the movement and dim the lights. These responses continue with manual cuts. [Each card](src/choreography.ts) keeps its identity as it travels between positions, including through the final heart.
 
-At 120 BPM a beat lasts half a second. With one route per beat, cuts land every 15 frames. The [end-to-end test](tests/check-video.ts) decodes the finished MP4, measures changes in brightness across the sky and checks all 23 transitions against their expected frame numbers.
-
-The [tempo estimator](src/timing.ts) looks for repeating attacks in the first 30 seconds. A quiet intro, a tempo change or a strong offbeat can throw it off. BPM and audio start are editable.
+**Why preview and export agree.** The player follows Web Audio time. The encoder samples the same [scene](src/scene.ts) at each frame timestamp and uses [Mediabunny](https://github.com/Vanilagy/mediabunny) to mux the result. The [browser tests](tests/studio.spec.ts) seek through the demo, export it and [compare the distribution of orange pixels](tests/check-video.ts) in the decoded MP4 against the preview at all nine transitions.
 
 ## GPS and privacy
 
-[GPX parsing](src/routes.ts) preserves segment breaks, sums great-circle distances within each segment and projects routes onto a local plane. A short run and an ultra can fill the same space. The distance shown is calculated from GPX points and can differ from a watch's summary.
+[GPX parsing](src/routes.ts) preserves segment breaks, sums great-circle distances within each segment and projects routes onto a local plane. A short run and an ultra can fill the same space. The distance shown can differ from a watch's summary.
 
-The app reads files in browser memory. No account, upload, analytics or remote rendering. The exported video shows the shape of your route, which can still reveal a familiar place. Check it before sharing.
+The app reads your files in browser memory. No account, upload, analytics or remote rendering. The shape of a route can still reveal a familiar place. Check it before sharing.
 
-The editor accepts up to 120 GPX files, 20 MB each, and a two-minute timeline. It reads GPX tracks and routes directly. Unpack archives and convert FIT or TCX files to GPX first.
+Import up to 120 GPX files of 20 MB each. Unpack archives and convert FIT or TCX files to GPX first.
 
 ## Run locally
 
@@ -45,10 +44,10 @@ npm ci
 npm run dev
 ```
 
-`npm test` runs the geometry and timing tests. For the full video checks, install Google Chrome, FFmpeg and FFprobe, then run `npm run build` and `npm run test:e2e`. The latter saves the rendered demo in `renders/tracebeat.mp4`.
+`npm test` runs the geometry, audio and timing tests. For the full video checks, install Google Chrome, FFmpeg and FFprobe, then run `npm run build` and `npm run test:e2e`. The latter saves the rendered demo in `renders/tracebeat.mp4`.
 
 ## About the demo
 
-The [24 routes](src/demo.ts) are fictional. [Ridgeline](scripts/score.mjs) is a six-bar electronic loop synthesized in JavaScript. Rebuild the soundtrack with `npm run score` and FFmpeg. The [mountain backdrop](docs/backdrop.md) was generated for this demo.
+The choreography was inspired by [this running edit by Ishan Sharma](https://www.instagram.com/reels/Df4gmryhkVC/). The demo uses [fictional GPX silhouettes](src/demo.ts), a [generated mountain backdrop](docs/backdrop.md) and an original score. [Ridgeline](scripts/score.mjs) is synthesized in JavaScript. Rebuild it with `npm run score` and FFmpeg.
 
 [Third-party notices](https://juulieen.github.io/tracebeat/third-party.txt) · Independent project, unaffiliated with Strava.

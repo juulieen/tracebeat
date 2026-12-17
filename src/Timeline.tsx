@@ -1,5 +1,6 @@
 import { memo, useMemo, type PointerEvent } from 'react'
 import {
+  DiamondPlus,
   Pause,
   Play,
   SkipBack,
@@ -9,7 +10,10 @@ import {
   Maximize2,
   Minimize2,
 } from 'lucide-react'
+import type { Music } from './music.ts'
 import type { Route } from './routes.ts'
+import { figures, type Cue } from './timing.ts'
+import { FigureIcon } from './Figures.tsx'
 import type { usePlayer } from './usePlayer.ts'
 
 export const RouteIcon = memo(function RouteIcon({ route }: { route: Route }) {
@@ -64,23 +68,37 @@ const Wave = memo(function Wave({ audio }: { audio: AudioBuffer }) {
 type Props = {
   player: ReturnType<typeof usePlayer>
   audio: AudioBuffer | null
-  routes: Route[]
+  cues: Cue[]
+  goTo: (index: number) => void
   index: number
-  step: number
+  duration: number
   fr: boolean
   expanded: boolean
   expand: () => void
+  markHere: () => void
+  music: Music | null
 }
-export function Timeline({ player, audio, routes, index, step, fr, expanded, expand }: Props) {
+export function Timeline({
+  player,
+  audio,
+  cues,
+  index,
+  duration,
+  goTo,
+  fr,
+  expanded,
+  expand,
+  music,
+  markHere,
+}: Props) {
   const { playing, time, muted, jump, toggle, mute } = player
-  const duration = step * routes.length
   const progress = (100 * time) / duration + '%'
   const seek = (e: PointerEvent<HTMLElement>) => {
     const box = e.currentTarget.getBoundingClientRect()
     jump(((e.clientX - box.left) / box.width) * duration)
   }
-  const prev = fr ? 'Tracé précédent' : 'Previous route'
-  const next = fr ? 'Tracé suivant' : 'Next route'
+  const prev = fr ? 'Figure précédente' : 'Previous figure'
+  const next = fr ? 'Figure suivante' : 'Next figure'
   const sound = fr ? 'Son de l’aperçu' : 'Preview sound'
   const size = fr ? 'Agrandir ou réduire' : 'Toggle large preview'
   return (
@@ -90,7 +108,7 @@ export function Timeline({ player, audio, routes, index, step, fr, expanded, exp
           {stamp(time)} <span>/ {stamp(duration)}</span>
         </div>
         <div className="buttons">
-          <button title={prev} onClick={() => jump(Math.max(0, index - 1) * step)}>
+          <button title={prev} onClick={() => goTo(index - 1)}>
             <SkipBack size={16} fill="currentColor" />
           </button>
           <button
@@ -105,11 +123,22 @@ export function Timeline({ player, audio, routes, index, step, fr, expanded, exp
               <Play size={17} fill="currentColor" />
             )}
           </button>
-          <button title={next} onClick={() => jump(((index + 1) % routes.length) * step)}>
+          <button title={next} onClick={() => goTo(index + 1)}>
             <SkipForward size={16} fill="currentColor" />
           </button>
         </div>
         <div className="buttons end">
+          <button
+            className="marker"
+            disabled={cues.length < 2}
+            title={fr ? 'Déplacer la coupe la plus proche ici (M)' : 'Move nearest cut here (M)'}
+            onClick={markHere}
+          >
+            <DiamondPlus />
+            <span>
+              {fr ? 'Caler ici' : 'Mark here'} <kbd>M</kbd>
+            </span>
+          </button>
           <button title={sound} aria-pressed={!muted} onClick={mute}>
             {muted ? <VolumeX /> : <Volume2 />}
           </button>
@@ -139,13 +168,30 @@ export function Timeline({ player, audio, routes, index, step, fr, expanded, exp
         }}
       >
         <div className="strip">
-          {routes.map((r, i) => (
-            <div key={i} className={index === i ? 'active' : ''}>
-              <RouteIcon route={r} />
+          {cues.map(({ figure, seconds }, i) => (
+            <div
+              key={i}
+              title={figures[figure][fr ? 1 : 0] + ' · ' + seconds + ' s'}
+              style={{ flex: seconds }}
+              className={index === i ? 'active' : ''}
+            >
+              <FigureIcon figure={figure} />
+              <span>{figures[figure][fr ? 1 : 0]}</span>
             </div>
           ))}
         </div>
-        <div className="wave">{audio && <Wave audio={audio} />}</div>
+        <div className="wave">
+          {audio && <Wave audio={audio} />}
+          {music?.accents.map((a) => (
+            <i
+              key={a.time}
+              style={{
+                left: (100 * a.time) / duration + '%',
+                height: Math.min(96, 18 + a.strength * 70) + '%',
+              }}
+            />
+          ))}
+        </div>
         <div className="cursor" style={{ left: progress }} />
       </div>
     </section>

@@ -48,8 +48,8 @@ export function usePlayer(scene: Scene | null, audio: AudioBuffer | null) {
     else source.current?.disconnect()
     setMuted(!muted)
   }
-  function jump(position: number) {
-    const t = Math.max(0, Math.min(position, (audio?.duration ?? 0) - 0.0001))
+  function jump(position: number, duration = audio?.duration ?? 0) {
+    const t = Math.max(0, Math.min(position, duration - 0.0001))
     setTime(t)
     if (source.current) play(t)
   }

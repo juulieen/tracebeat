@@ -3,8 +3,10 @@ import { createRoot } from 'react-dom/client'
 import { ArrowUpRight, Download, Languages, LoaderCircle, RectangleVertical, X } from 'lucide-react'
 import { samples } from './demo.ts'
 import { parseGpx, type Route } from './routes.ts'
-import { estimateBeat, excerpt, interval, routeAt, type Timing } from './timing.ts'
-import { loadBackdrop, type Backdrop, type Scene, type Style } from './scene.ts'
+import { defaults, excerpt, figures, locate, mark, startOf, type Timing } from './timing.ts'
+import { grid } from './choreography.ts'
+import { align, analyze } from './music.ts'
+import { loadBackdrop, tile, type Backdrop, type Scene, type Style } from './scene.ts'
 import { Inspector, type Kind, type Media, type Song } from './Inspector.tsx'
 import { Timeline } from './Timeline.tsx'
 import { usePlayer } from './usePlayer.ts'
@@ -12,8 +14,7 @@ import '@fontsource/barlow-condensed/latin-700-italic.css'
 import './style.css'
 
 const original = { name: 'Afterglow', url: './ridgeline.png', video: false }
-const defaults = { bpm: 120, beats: 1, start: 0 }
-const visual = { color: '#ff581b', size: 57, height: 29, distance: true }
+const visual = { color: '#ff581b', size: 84, height: 30, distance: true, night: true, columns: 17 }
 const decode = (data: ArrayBuffer) => new OfflineAudioContext(2, 1, 48000).decodeAudioData(data)
 const demo = Promise.all([
   loadBackdrop(original.url),
@@ -29,25 +30,48 @@ function App() {
   const [background, setBackground] = useState<Media>(original)
   const [image, setImage] = useState<Backdrop | null>(null)
   const [song, setSong] = useState<Song | null>(null)
-  const [timing, setTiming] = useState<Timing>(defaults)
+  const [edit, setTiming] = useState<Timing>(defaults)
+  const [auto, setAuto] = useState(true)
   const [style, setStyle] = useState<Style>(visual)
   const [expanded, setExpanded] = useState(false)
   const [notice, setNotice] = useState('')
   const [loading, setLoading] = useState(true)
   const [progress, setProgress] = useState<number | null>(null)
   const controller = useRef<AbortController | null>(null)
-  const step = interval(timing)
-  const duration = step * routes.length
-  const scene: Scene | null = useMemo(
-    () => (image ? { routes, background: image, timing, style } : null),
-    [routes, image, timing, style],
-  )
+  const duration = startOf(edit.cues, edit.cues.length)
   const audio = useMemo(
-    () => (song ? excerpt(song.buffer, timing.start, duration) : null),
-    [song, timing.start, duration],
+    () => (song ? excerpt(song.buffer, edit.start, duration) : null),
+    [song, edit.start, duration],
+  )
+  const music = useMemo(
+    () =>
+      audio
+        ? analyze(
+            Array.from({ length: audio.numberOfChannels }, (_, ch) => audio.getChannelData(ch)),
+            audio.sampleRate,
+          )
+        : null,
+    [audio],
+  )
+  const timing = useMemo(
+    () => (auto && music ? { ...edit, cues: align(edit.cues, music.accents) } : edit),
+    [auto, edit, music],
+  )
+  const cues = timing.cues
+  const cells = useMemo(() => grid(style.columns), [style.columns])
+  const tiles = useMemo(
+    () => (image ? routes.map((route) => tile(route, style.color, style.distance)) : []),
+    [routes, style.color, style.distance, image],
+  )
+  const scene: Scene | null = useMemo(
+    () => (image && music ? { tiles, cells, background: image, timing, style, music } : null),
+    [tiles, cells, image, timing, style, music],
   )
   const player = usePlayer(scene, audio)
-  const index = routeAt(player.time, timing, routes.length)
+  const { index } = locate(cues, player.time)
+  function goTo(next: number) {
+    player.jump(startOf(cues, Math.max(0, next) % cues.length))
+  }
   const busy = loading || progress !== null
   useEffect(() => {
     document.documentElement.lang = fr ? 'fr' : 'en'
@@ -81,8 +105,9 @@ function App() {
         e.preventDefault()
         player.toggle()
       }
-      if (e.key === 'ArrowRight') player.jump(((index + 1) % routes.length) * step)
-      if (e.key === 'ArrowLeft') player.jump(Math.max(0, index - 1) * step)
+      if (e.code === 'KeyM' && !e.repeat) markHere()
+      if (e.key === 'ArrowRight') goTo(index + 1)
+      if (e.key === 'ArrowLeft') goTo(index - 1)
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
@@ -99,9 +124,10 @@ function App() {
       const [photo, buffer] = await demo
       setImage(photo)
       setBackground(original)
-      setSong({ name: 'Ridgeline', buffer })
+      setSong({ name: 'Ridgeline', buffer, demo: true })
       setRoutes(samples)
       setTiming(defaults)
+      setAuto(true)
       setStyle(visual)
     } catch {
       setNotice(
@@ -113,18 +139,40 @@ function App() {
       setLoading(false)
     }
   }
-  function retime(t: Timing) {
-    if (routes.length * interval(t) > 120) {
+  function retime(t: Timing, selected = index) {
+    player.stop()
+    player.jump(
+      t.start !== timing.start ? 0 : startOf(t.cues, selected),
+      startOf(t.cues, t.cues.length),
+    )
+    const resized =
+      t.cues.length !== cues.length || t.cues.some((cue, i) => cue.seconds !== cues[i].seconds)
+    if (resized) setAuto(false)
+    // Keep unsnapped durations when replacing just a figure or trimming a song.
+    setTiming(
+      resized
+        ? t
+        : { ...t, cues: t.cues.map((cue, i) => ({ ...cue, seconds: edit.cues[i].seconds })) },
+    )
+    setNotice('')
+  }
+  function markHere() {
+    const marked = mark(cues, player.time)
+    if (marked === cues) {
       setNotice(
         fr
-          ? 'Durée maximale de 2 min. Réduis le nombre de temps ou de tracés.'
-          : 'Two-minute limit. Use fewer beats or routes.',
+          ? 'Chaque figure doit durer entre 0,5 et 10 s.'
+          : 'Each figure needs between 0.5 and 10 seconds.',
       )
       return
     }
-    rewind()
-    setTiming(t)
+    setTiming({ ...timing, cues: marked })
+    setAuto(false)
     setNotice('')
+  }
+  function toggleAuto() {
+    if (auto) setTiming(timing)
+    setAuto(!auto)
   }
   async function select(files: File[], kind: Kind) {
     rewind()
@@ -155,14 +203,6 @@ function App() {
           )
           return
         }
-        if (imported.length * step > 120) {
-          setNotice(
-            fr
-              ? 'Montage de plus de 2 min. Importe moins de GPX ou accélère le tempo.'
-              : 'Over two minutes. Use fewer files or a faster tempo.',
-          )
-          return
-        }
         setRoutes(imported)
         const skipped = files.length - imported.length
         if (skipped)
@@ -186,16 +226,9 @@ function App() {
       } else {
         const file = files[0]
         const buffer = await decode(await file.arrayBuffer())
-        const beat = estimateBeat(buffer.getChannelData(0), buffer.sampleRate)
-        const updated = { ...timing, ...beat }
-        if (interval(updated) * routes.length > 120) updated.beats = 1
         setSong({ name: file.name, buffer })
-        setTiming(updated)
-        setNotice(
-          fr
-            ? 'Tempo et départ estimés. Ajuste-les à l’oreille dans Rythme.'
-            : 'Estimated tempo and start. Fine-tune them under Timing.',
-        )
+        setTiming({ ...edit, start: 0 })
+        setAuto(true)
       }
     } catch {
       setNotice(
@@ -276,6 +309,10 @@ function App() {
             select,
             reset,
             retime,
+            index,
+            stop: player.stop,
+            auto,
+            toggleAuto,
             restyle: setStyle,
           }}
         />
@@ -287,8 +324,10 @@ function App() {
             </div>
             <div className="counter">
               <i />
-              {String(index + 1).padStart(2, '0')}{' '}
-              <span>/ {String(routes.length).padStart(2, '0')}</span>
+              {figures[cues[index].figure][fr ? 1 : 0]}
+              <span>
+                {index + 1} / {cues.length}
+              </span>
             </div>
             <button
               className="film"
@@ -299,7 +338,7 @@ function App() {
             </button>
           </div>
           <Timeline
-            {...{ player, audio, routes, index, step, fr, expanded }}
+            {...{ player, audio, cues, index, duration, goTo, fr, expanded, markHere, music }}
             expand={() => setExpanded(!expanded)}
           />
         </main>

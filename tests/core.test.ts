@@ -1,7 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { distance, project } from '../src/routes.ts'
-import { estimateBeat, interval, routeAt } from '../src/timing.ts'
+import { analyze, align, sample } from '../src/music.ts'
+import { defaults, locate, startOf, figures, mark, type Figure } from '../src/timing.ts'
+import { formation, grid } from '../src/choreography.ts'
 import { samples } from '../src/demo.ts'
 
 test('one degree at the equator is about 111.2 km, with a short crossing at 180°', () => {
@@ -57,27 +59,114 @@ test('ignore stationary and incomplete tracks', () => {
   )
 })
 
-test('the cut belongs to the new route, even after 100 noninteger beat lengths', () => {
-  const timing = { bpm: 127, beats: 2, start: 0.31 }
-  const dt = interval(timing)
-  assert.equal(routeAt(dt - 0.00001, timing, 120), 0)
-  assert.equal(routeAt(100 * dt, timing, 120), 100)
-  assert.equal(routeAt(120 * dt, timing, 120), 119)
+test('each shot begins at its authored time, independent of route count and music', () => {
+  const { cues } = defaults
+  assert.equal(startOf(cues, cues.length), 18)
+  assert.equal(locate(cues, 2.09999).index, 0)
+  assert.equal(locate(cues, 2.1).index, 1)
+  assert.equal(locate(cues, 16.3).index, 9)
+  for (const [index] of cues.entries()) {
+    const at = startOf(cues, index)
+    assert.deepEqual(locate(cues, at), { index, phase: 0 })
+  }
 })
 
-test('estimate BPM and phase on a delayed click track', () => {
-  const clicks = new Float32Array(12000)
-  for (let i = 130; i < clicks.length; i += 500) clicks.fill(1, i, i + 10)
-  assert.deepEqual(estimateBeat(clicks, 1000), { bpm: 120, start: 0.13 })
-  assert.deepEqual(estimateBeat(new Float32Array(12000), 1000), { bpm: 120, start: 0 })
+test('all densities and figures produce valid poses including a deliberate clear sky', () => {
+  for (const columns of [13, 17, 21]) {
+    const cells = grid(columns)
+    for (const figure of Object.keys(figures) as Figure[]) {
+      const layout = formation([{ figure, seconds: 2 }], cells, 0.5)
+      const visible = layout.filter((card) => card.opacity > 0.01)
+      assert.equal(visible.length === 0, figure === 'clear')
+      for (const { x, y, opacity, scale } of layout) {
+        assert.ok(Number.isFinite(x + y + opacity + scale))
+        assert.ok(opacity >= 0 && opacity <= 1 && scale > 0)
+      }
+    }
+  }
 })
 
-test('demo fits 24 different silhouettes into 12 seconds', () => {
+test('transitions converge on the next pose with stable identities even when seeking', () => {
+  const { cues } = defaults
+  const cells = grid(17)
+  for (let i = 1; i < cues.length; i++) {
+    const at = startOf(cues, i)
+    const start = formation(cues, cells, at)
+    const previous = formation(cues, cells, at - 0.000001)
+    for (const card of start) {
+      const other = previous[card.id]
+      assert.ok(Math.hypot(card.x - other.x, card.y - other.y, card.opacity - other.opacity) < 1e-5)
+    }
+    assert.deepEqual(start, formation(cues, cells, at))
+  }
+})
+
+test('demo uses 24 unique fictional silhouettes', () => {
   assert.equal(samples.length, 24)
   assert.equal(new Set(samples.map((r) => JSON.stringify(r.paths))).size, 24)
   for (const route of samples) {
     for (const [x, y] of route.paths.flat())
       assert.ok(Math.abs(x) <= 0.5001 && Math.abs(y) <= 0.4001)
   }
-  assert.equal(samples.length * interval({ bpm: 120, beats: 1, start: 0 }), 12)
+})
+
+test('irregular notes pull cuts towards the music without changing total length', () => {
+  const rate = 48000,
+    channel = new Float32Array(rate * 6)
+  const attacks = [1.57, 4.36]
+  for (const time of attacks) {
+    for (let i = 0; i < rate * 0.6; i++) {
+      channel[Math.round(rate * time) + i] =
+        Math.cos((2 * Math.PI * 880 * i) / rate) * Math.exp((-5 * i) / rate)
+    }
+  }
+  const analysis = analyze([channel, channel.map((v) => -v)], rate)
+  const cues = defaults.cues.slice(0, 3).map((c) => ({ ...c, seconds: 2 }))
+  const synced = align(cues, analysis.accents)
+  assert.equal(startOf(synced, 3), 6)
+  attacks.forEach((time, i) => {
+    assert.ok(Math.abs(startOf(synced, i + 1) - time) < 0.025)
+    assert.ok(sample(analysis.attack, time + 0.035) > sample(analysis.attack, time - 0.1))
+  })
+  assert.ok(sample(analysis.level, 3) < 0.01)
+})
+
+test('a change in note without a rise in amplitude can drive a cut', () => {
+  const rate = 48000
+  const channel = Float32Array.from(
+    { length: rate * 3 },
+    (_, i) => Math.sin((2 * Math.PI * (i < rate * 1.7 ? 440 : 660) * i) / rate) * 0.5,
+  )
+  const { accents } = analyze([channel], rate)
+  assert.ok(accents.some((a) => Math.abs(a.time - 1.7) < 0.03))
+})
+
+test('silence keeps authored cuts, manual marks only adjust their two neighboring shots', () => {
+  const { cues } = defaults
+  const { accents } = analyze([new Float32Array(96000)], 48000)
+  assert.deepEqual(accents, [])
+  assert.deepEqual(align(cues, accents), cues)
+  const changed = mark(cues, 1.77)
+  assert.equal(startOf(changed, 1), 1.77)
+  assert.equal(startOf(changed, 2), startOf(cues, 2))
+  assert.deepEqual(changed.slice(2), cues.slice(2))
+  assert.deepEqual(mark(cues, 0.04), cues)
+})
+
+test('the same timestamp gives the same positions after a backward seek', () => {
+  const music = analyze(
+    [
+      Float32Array.from(
+        { length: 48000 * 2 },
+        (_, i) => Math.sin(i * 0.05) * Math.exp(-i * 0.0001),
+      ),
+    ],
+    48000,
+  )
+  const cells = grid(13)
+  const frame = (time: number) => formation(defaults.cues, cells, time, music)
+  const first = frame(0.6)
+  frame(1.7)
+  assert.deepEqual(first, frame(0.6))
+  assert.notDeepEqual(first, formation(defaults.cues, cells, 0.6))
 })

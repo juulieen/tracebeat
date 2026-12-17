@@ -1,51 +1,50 @@
-export type Timing = { bpm: number; beats: number; start: number }
-export const interval = ({ bpm, beats }: Timing) => (60 / bpm) * beats
-export const routeAt = (seconds: number, timing: Timing, count: number) =>
-  Math.min(count - 1, Math.floor(seconds / interval(timing) + 1e-8))
+// Durations are stored in seconds, independent of the GPX count.
+export const figures = {
+  drift: ['Drift', 'Envol'],
+  wall: ['Grid', 'Grille'],
+  star: ['Star', 'Étoile'],
+  eye: ['Eye', 'Œil'],
+  glass: ['Hourglass', 'Sablier'],
+  clock: ['Clock', 'Horloge'],
+  spiral: ['Spiral', 'Spirale'],
+  wings: ['Wings', 'Ailes'],
+  burst: ['Burst', 'Éclat'],
+  heart: ['Heart', 'Cœur'],
+  clear: ['Empty sky', 'Ciel vide'],
+} as const
+export type Figure = keyof typeof figures
+export type Cue = { figure: Figure; seconds: number }
+export type Timing = { cues: Cue[]; start: number }
+export const defaults: Timing = {
+  start: 0,
+  cues: [
+    { figure: 'drift', seconds: 2.1 },
+    { figure: 'wall', seconds: 0.9 },
+    { figure: 'star', seconds: 1 },
+    { figure: 'eye', seconds: 2 },
+    { figure: 'glass', seconds: 1.8 },
+    { figure: 'clock', seconds: 2 },
+    { figure: 'spiral', seconds: 1.9 },
+    { figure: 'wings', seconds: 1.9 },
+    { figure: 'burst', seconds: 2.7 },
+    { figure: 'heart', seconds: 1.7 },
+  ],
+}
 
-// Estimate a steady pulse on the first 30 s. Score periodic peaks in a 100 Hz
-// onset envelope, then find the phase that puts the strongest attacks on the grid.
-export function estimateBeat(samples: Float32Array, sampleRate: number) {
-  const size = Math.round(sampleRate / 100)
-  const n = Math.min(3000, Math.floor(samples.length / size))
-  const onset = new Float32Array(n)
-  let previous = 0
-  for (let i = 0; i < n; i++) {
-    let power = 0
-    for (let j = i * size; j < (i + 1) * size; j++) power += samples[j] ** 2
-    const level = Math.sqrt(power / size)
-    onset[i] = Math.max(0, level - previous)
-    previous = level
-  }
-  let bpm = 120,
-    best = 0
-  if (n < 180) return { bpm, start: 0 }
-  for (let tempo = 75; tempo <= 180; tempo++) {
-    const step = 6000 / tempo
-    let score = 0
-    for (let k = 1; k <= 4; k++) {
-      const lag = Math.round(k * step)
-      for (let j = lag + 1; j < n - 1; j++) {
-        score += (onset[j] * (onset[j - lag] + 0.5 * (onset[j - lag - 1] + onset[j - lag + 1]))) / k
-      }
-    }
-    if (score > best) {
-      best = score
-      bpm = tempo
-    }
-  }
-  const step = 6000 / bpm
+export function startOf(cues: Cue[], index: number) {
+  return cues.slice(0, index).reduce((sum, cue) => sum + Math.round(cue.seconds * 1000), 0) / 1000
+}
+
+export function locate(cues: Cue[], seconds: number) {
   let start = 0
-  best = 0
-  for (let i = 0; i < step; i++) {
-    let sum = 0
-    for (let j = i; j < n; j += step) sum += onset[Math.round(j)] || 0
-    if (sum > best) {
-      best = sum
-      start = i / 100
+  for (let i = 0; i < cues.length; i++) {
+    const end = start + Math.round(cues[i].seconds * 1000)
+    if (seconds * 1000 < end - 1e-6 || i === cues.length - 1) {
+      return { index: i, phase: Math.max(0, Math.min(1, (seconds * 1000 - start) / (end - start))) }
     }
+    start = end
   }
-  return { bpm, start }
+  throw new Error('Empty timeline')
 }
 
 // Materialize the exact same excerpt for playback, waveform and export.
@@ -63,4 +62,26 @@ export function excerpt(song: AudioBuffer, start: number, duration: number) {
     for (let i = 0; i < out.length; i++) out[i] = source[(first + i) % source.length]
   }
   return buffer
+}
+
+// Move only the nearest internal cut. Changing the durations on either side
+// by equal and opposite amounts preserves every other cue and the audio trim.
+export function mark(cues: Cue[], time: number) {
+  if (cues.length < 2) return cues
+  let nearest = 1
+  for (let i = 2; i < cues.length; i++) {
+    if (Math.abs(startOf(cues, i) - time) < Math.abs(startOf(cues, nearest) - time)) nearest = i
+  }
+  const left = startOf(cues, nearest - 1)
+  const right = startOf(cues, nearest + 1)
+  const previous = Math.round((time - left) * 100) / 100
+  const next = Math.round((right - time) * 100) / 100
+  if (Math.min(previous, next) < 0.5 || Math.max(previous, next) > 10) return cues
+  return cues.map((cue, i) =>
+    i === nearest - 1
+      ? { ...cue, seconds: previous }
+      : i === nearest
+        ? { ...cue, seconds: next }
+        : cue,
+  )
 }

@@ -1,9 +1,25 @@
-import { interval, routeAt, type Timing } from './timing.ts'
+import { sample, type Music } from './music.ts'
+import type { Timing } from './timing.ts'
+import { formation, grid, ease } from './choreography.ts'
 import type { Route } from './routes.ts'
 
 export type Backdrop = HTMLImageElement | HTMLVideoElement
-export type Style = { color: string; size: number; height: number; distance: boolean }
-export type Scene = { routes: Route[]; background: Backdrop; timing: Timing; style: Style }
+export type Style = {
+  color: string
+  size: number
+  height: number
+  distance: boolean
+  night: boolean
+  columns: number
+}
+export type Scene = {
+  background: Backdrop
+  timing: Timing
+  style: Style
+  tiles: HTMLCanvasElement[]
+  cells: ReturnType<typeof grid>
+  music: Music
+}
 export const width = 1080,
   height = 1920,
   fps = 30
@@ -57,31 +73,21 @@ export async function seek(clip: HTMLVideoElement, time: number) {
   await ready
 }
 
-export function paint(ctx: CanvasRenderingContext2D, scene: Scene, time: number) {
-  const { background, style, timing, routes } = scene
-  const video = background instanceof HTMLVideoElement
-  const w = video ? background.videoWidth : background.naturalWidth
-  const h = video ? background.videoHeight : background.naturalHeight
-  const cover = Math.max(width / w, height / h)
-  ctx.save()
-  ctx.scale(ctx.canvas.width / width, ctx.canvas.height / height)
-  ctx.fillStyle = '#101012'
-  ctx.fillRect(0, 0, width, height)
-  ctx.drawImage(background, (width - w * cover) / 2, (height - h * cover) / 2, w * cover, h * cover)
-  const index = routeAt(time, timing, routes.length)
-  const route = routes[index]
-  const sinceCut = time - index * interval(timing)
-  const pulse = Math.exp(-sinceCut * 14)
-  const size = (width * style.size) / 100
-  ctx.translate(width / 2, (height * style.height) / 100)
-  ctx.strokeStyle = style.color
-  ctx.lineWidth = 16 + 2 * pulse
+// Rasterize the original GPX only once per style. Every copy stays upright
+// and keeps its distance label as the constellation turns.
+export function tile(route: Route, color: string, distance: boolean) {
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 160
+  const ctx = canvas.getContext('2d')!
+  ctx.translate(80, distance ? 59 : 80)
+  ctx.strokeStyle = color
+  ctx.lineWidth = 12
   ctx.lineCap = ctx.lineJoin = 'round'
-  ctx.shadowColor = 'rgba(12,9,17,.22)'
-  ctx.shadowBlur = (9 * ctx.canvas.width) / width
-  ctx.shadowOffsetY = (3 * ctx.canvas.width) / width
+  ctx.shadowColor = 'rgba(4,5,20,.62)'
+  ctx.shadowBlur = 6
+  ctx.shadowOffsetY = 3
+  const scale = distance ? 119 : 135
   ctx.beginPath()
-  const scale = size * (1 + 0.045 * pulse)
   for (const path of route.paths) {
     path.forEach(([x, y], i) => {
       if (i) ctx.lineTo(x * scale, y * scale)
@@ -89,12 +95,63 @@ export function paint(ctx: CanvasRenderingContext2D, scene: Scene, time: number)
     })
   }
   ctx.stroke()
-  if (style.distance) {
+  if (distance) {
     ctx.fillStyle = '#fff'
-    ctx.font = 'italic 700 87px "Barlow Condensed"'
+    ctx.font = 'italic 700 34px "Barlow Condensed"'
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
-    ctx.fillText(route.km.toFixed(2) + ' km', 0, 0.4 * size + 102)
+    ctx.fillText(route.km.toFixed(2) + ' km', 0, 74, 148)
+  }
+  return canvas
+}
+
+function backdrop(ctx: CanvasRenderingContext2D, scene: Scene, time: number) {
+  const { background, timing, style } = scene
+  const video = background instanceof HTMLVideoElement
+  const w = video ? background.videoWidth : background.naturalWidth
+  const h = video ? background.videoHeight : background.naturalHeight
+  const cover = Math.max(width / w, height / h)
+  ctx.fillStyle = '#101012'
+  ctx.fillRect(0, 0, width, height)
+  ctx.drawImage(background, (width - w * cover) / 2, (height - h * cover) / 2, w * cover, h * cover)
+  if (!style.night) return
+  const night = ease(0.72, 1.02, time / timing.cues[0].seconds)
+  const shade = ctx.createLinearGradient(0, 0, 0, height)
+  shade.addColorStop(0, '#00071a')
+  shade.addColorStop(0.42, '#010f2b')
+  shade.addColorStop(0.57, '#1c194dcd')
+  shade.addColorStop(0.68, '#110e2a72')
+  shade.addColorStop(1, '#00092097')
+  ctx.globalAlpha = 0.16 + 0.72 * night
+  ctx.fillStyle = shade
+  ctx.fillRect(0, 0, width, height)
+  ctx.globalAlpha = 1
+}
+
+export function paint(ctx: CanvasRenderingContext2D, scene: Scene, time: number) {
+  const { tiles, cells, timing, style, music } = scene
+  ctx.save()
+  ctx.scale(ctx.canvas.width / width, ctx.canvas.height / height)
+  backdrop(ctx, scene, time)
+  const half = (width * style.size) / 200
+  const size = half * cells[0].gap
+  ctx.translate(width / 2, (height * style.height) / 100)
+  const bass = sample(music.bass, time)
+  const hit = sample(music.attack, time)
+  const energy = sample(music.level, time)
+  const presence = ease(0.01, 0.27, energy)
+  const spread = 0.92 + 0.05 * bass + 0.09 * hit
+  for (const card of formation(timing.cues, cells, time, music)) {
+    if (card.opacity <= 0.001) continue
+    const tile = tiles[card.id % tiles.length]
+    // A treble accent travels outwards. Bass moves the entire formation.
+    const radius = Math.hypot(card.x, card.y)
+    const sparkle = sample(music.light, time - 0.104 * radius)
+    const ripple = sample(music.attack, time - 0.13 * radius)
+    const side = card.scale * size * (0.92 + 0.11 * sparkle + 0.16 * ripple)
+    ctx.globalAlpha = card.opacity * (0.22 + 0.78 * presence) * (0.8 + 0.2 * sparkle)
+    const scale = half * (spread + 0.045 * ripple)
+    ctx.drawImage(tile, card.x * scale - side / 2, card.y * scale - side / 2, side, side)
   }
   ctx.restore()
 }

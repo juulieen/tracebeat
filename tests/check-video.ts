@@ -1,9 +1,10 @@
 import { execFileSync } from 'node:child_process'
 import { expect } from '@playwright/test'
 
-// Inspect the actual encoded output. The 23 largest luma changes in the
-// sky should be the cuts every 15 frames, even on a slow CI runner.
-export function checkVideo(path: string) {
+// Compare the distribution of orange route pixels in the sky in the
+// actual H.264 frames to snapshots taken from the preview canvas.
+export type Snapshot = { time: number; mask: number[] }
+export function checkVideo(path: string, snapshots: Snapshot[]) {
   const metadata = JSON.parse(
     execFileSync('ffprobe', ['-v', 'error', '-show_streams', '-of', 'json', path], {
       encoding: 'utf8',
@@ -15,40 +16,38 @@ export function checkVideo(path: string) {
         codec_name: 'h264',
         width: 1080,
         height: 1920,
-        nb_frames: '360',
+        nb_frames: '540',
         r_frame_rate: '30/1',
       }),
       expect.objectContaining({ codec_name: 'aac', sample_rate: '48000', channels: 2 }),
     ]),
   )
-  const frameSize = 180 * 178
-  const pixels = execFileSync(
-    'ffmpeg',
-    [
+  for (const { time, mask } of snapshots) {
+    const pixels = execFileSync('ffmpeg', [
       '-v',
       'error',
+      '-ss',
+      time.toFixed(5),
       '-i',
       path,
+      '-frames:v',
+      '1',
       '-vf',
-      'scale=180:320,crop=180:178:0:0,format=gray',
+      'scale=360:640,crop=360:360:0:0,format=rgb24',
       '-f',
       'rawvideo',
       '-',
-    ],
-    { maxBuffer: frameSize * 370 },
-  )
-  const differences = []
-  for (let frame = 1; frame < 360; frame++) {
-    let score = 0
-    const base = frame * frameSize
-    for (let i = base; i < base + frameSize; i++)
-      score += Math.abs(pixels[i] - pixels[i - frameSize])
-    differences.push({ frame, score })
+    ])
+    expect(pixels.length).toBe(360 * 360 * 3)
+    const actual = Array(144).fill(0)
+    for (let i = 0; i < 360 * 360; i++) {
+      const red = pixels[3 * i],
+        blue = pixels[3 * i + 2]
+      if (red > blue + 45 && red > 95)
+        actual[Math.floor(i / 10800) * 12 + Math.floor((i % 360) / 30)]++
+    }
+    const dot = (a: number[], b: number[]) => a.reduce((sum, v, i) => sum + v * b[i], 0)
+    const similarity = dot(actual, mask) / Math.sqrt(dot(actual, actual) * dot(mask, mask))
+    expect(similarity, 'preview vs exported sky at ' + time + 's').toBeGreaterThan(0.8)
   }
-  const cuts = differences
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 23)
-    .map((x) => x.frame)
-    .sort((a, b) => a - b)
-  expect(cuts).toEqual(Array.from({ length: 23 }, (_, i) => (i + 1) * 15))
 }
