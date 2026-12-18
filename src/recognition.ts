@@ -1,6 +1,6 @@
 import type { Accent, Music } from './music.ts'
 import { hz } from './structure.ts'
-import { startOf, type Cue } from './timing.ts'
+import { locate, startOf, type Cue } from './timing.ts'
 
 export const binsPerOctave = 4
 export type Gesture = { time: number; kind: 'lift' | 'turn' }
@@ -91,22 +91,34 @@ export function landmarks(bands: Float32Array[]) {
   return selected.map((frame) => frame / hz)
 }
 
+export function responseStats(music: Music, cues: Cue[], recurring: boolean) {
+  const cuts = cues.flatMap((cue, i) =>
+    i && (cue.figure !== 'clear' || cues[i - 1].figure !== 'clear') ? [startOf(cues, i)] : [],
+  )
+  const responses = new Set(cuts)
+  const pauses = cues.some((c) => c.figure === 'clear')
+  const visible = (t: number) => !pauses || cues[locate(cues, t).index].figure !== 'clear'
+  for (const t of music.notes) if (visible(t)) responses.add(t)
+  if (recurring) for (const g of music.gestures) if (visible(g.time)) responses.add(g.time)
+  // Count each reference once even when a cut and a pulse coincide.
+  const matches = (times: number[]) =>
+    music.landmarks.filter((t) => times.some((r) => Math.round(Math.abs(t - r) * 1000) <= 100))
+      .length
+  return {
+    total: music.landmarks.length,
+    matched: matches([...responses]),
+    onCut: matches(cuts),
+    responses: responses.size,
+  }
+}
+
 export function assessExcerpt(music: Music, cues: Cue[], recurring: boolean) {
   const duration = music.energy.length / hz
   if (music.energy.every((value) => value < 0.025)) return { reason: 'silent' as const }
   if (duration < 5) return null
-  const total = music.landmarks.length
+  const { total, matched, responses } = responseStats(music, cues, recurring)
   if (total < duration / 5) return { reason: 'sparse' as const }
-
-  const cuts = cues.slice(1).map((_, i) => startOf(cues, i + 1))
-  const responses = new Set([...cuts, ...music.notes])
-  if (recurring) for (const g of music.gestures) responses.add(g.time)
-  const times = [...responses]
-  // Count each reference once even when a cut and a pulse coincide.
-  const matched = music.landmarks.filter((t) =>
-    times.some((r) => Math.round(Math.abs(t - r) * 1000) <= 100),
-  ).length
   if (matched <= total / 2) return { reason: 'missed' as const, matched, total }
-  if (responses.size < duration / 4) return { reason: 'sparse' as const }
+  if (responses < duration / 4) return { reason: 'sparse' as const }
   return null
 }

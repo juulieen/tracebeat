@@ -273,6 +273,48 @@ small {
 .soundtracks .alternate:hover {
   color: #e2d9ff;
 }
+.passage-status {
+  line-height: 1.5;
+}
+.passage {
+  display: grid;
+  gap: 8px;
+  padding: 11px 12px;
+  border: 1px solid #423953;
+  border-radius: 10px;
+  background: #282432;
+}
+.passage .row {
+  gap: 6px;
+  font-size: 12px;
+  flex-wrap: wrap;
+}
+.passage span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #d7c7ff;
+}
+.passage strong {
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+}
+.passage small {
+  color: #c6c1d1;
+  line-height: 1.45;
+}
+.passage button {
+  padding: 7px 10px;
+  border-radius: 6px;
+  background: #d7c7ff;
+  color: #221730;
+  font-weight: 600;
+  gap: 5px;
+}
+.passage button:hover {
+  background: #ecdfff;
+  color: #221730;
+}
 .music-advice {
   display: grid;
   gap: 7px;

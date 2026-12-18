@@ -49,6 +49,12 @@ export function locate(cues: Cue[], seconds: number) {
   throw new Error('Empty timeline')
 }
 
+// Share the ending with the passage search, which runs without Web Audio.
+export function fadeTail(samples: Float32Array, sampleRate: number) {
+  const fade = Math.min(samples.length, Math.round(0.5 * sampleRate))
+  for (let i = 0; i < fade; i++) samples[samples.length - 1 - i] *= i / fade
+}
+
 // Materialize the exact same excerpt for playback, waveform and export.
 // The selected song loops at its end when a montage runs longer.
 export function excerpt(song: AudioBuffer, start: number, duration: number, fadeOut = false) {
@@ -62,10 +68,7 @@ export function excerpt(song: AudioBuffer, start: number, duration: number, fade
     const source = song.getChannelData(channel)
     const out = buffer.getChannelData(channel)
     for (let i = 0; i < out.length; i++) out[i] = source[(first + i) % source.length]
-    if (fadeOut && (first + out.length) % source.length !== 0) {
-      const fade = Math.min(out.length, Math.round(0.5 * song.sampleRate))
-      for (let i = 0; i < fade; i++) out[out.length - 1 - i] *= i / fade
-    }
+    if (fadeOut && (first + out.length) % source.length !== 0) fadeTail(out, song.sampleRate)
   }
   return buffer
 }

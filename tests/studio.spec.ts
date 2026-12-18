@@ -98,6 +98,64 @@ test('gradual reveal starts with one route and matches the exported video at eac
   await expect(cycle).toBeChecked()
 })
 
+test('a passage suggestion waits for a click, plays the edit and restores the original', async ({
+  page,
+}, testInfo) => {
+  const { execFileSync } = await import('node:child_process')
+  await mkdir(testInfo.outputDir, { recursive: true })
+  const path = testInfo.outputPath('late.wav')
+  execFileSync('ffmpeg', [
+    '-v',
+    'error',
+    '-y',
+    '-i',
+    'public/cairn.mp3',
+    '-af',
+    'adelay=21000:all=1',
+    '-ar',
+    '24000',
+    '-ac',
+    '1',
+    path,
+  ])
+  await page.goto('/')
+  await expect(page.getByRole('button', { name: 'Export', exact: true })).toBeEnabled()
+  await page.getByLabel('Import music', { exact: true }).setInputFiles(path)
+  const start = page.getByRole('spinbutton', { name: 'Audio start (s)' })
+  const tryPassage = page.getByRole('button', { name: 'Try passage' })
+  const pause = page.getByRole('button', { name: 'Pause', exact: true })
+  const cuts = () =>
+    page.locator('.strip div').evaluateAll((nodes) => nodes.map((el) => el.getAttribute('title')))
+  await expect(tryPassage).toBeVisible({ timeout: 30000 })
+  await expect(start).toHaveValue('0')
+  await expect(pause).toBeHidden()
+  await expect(page.locator('.music-advice')).toContainText('Almost silent')
+  const original = await cuts()
+  await tryPassage.click()
+  await pause.click()
+  expect(Number(await start.inputValue())).toBeGreaterThan(15)
+  expect(Number(await start.inputValue())).toBeLessThanOrEqual(21.01)
+  await expect(page.getByRole('button', { name: 'Auto', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await expect(page.getByRole('slider', { name: 'Playhead' })).toHaveAttribute(
+    'aria-valuemax',
+    '18',
+  )
+  await expect(page.locator('.music-advice')).toBeHidden()
+  expect(await cuts()).not.toEqual(original)
+  await page.getByLabel('Français').click()
+  await page.getByRole('button', { name: 'Revenir à 0:00' }).click()
+  await pause.click()
+  await page.getByLabel('English').click()
+  await expect(start).toHaveValue('0')
+  expect(await cuts()).toEqual(original)
+  await expect(tryPassage).toBeVisible()
+  await page.getByRole('button', { name: 'Reset' }).click()
+  await expect(tryPassage).toBeHidden()
+})
+
 test('a quiet upload offers demos and a way back to the same excerpt', async ({
   page,
 }, testInfo) => {
@@ -121,6 +179,7 @@ test('a quiet upload offers demos and a way back to the same excerpt', async ({
   await expect(advice).toBeHidden()
   await page.getByLabel('Import music', { exact: true }).setInputFiles(path)
   await expect(advice).toContainText('Almost silent')
+  await expect(page.locator('.passage-status')).toContainText('No clearly better match found.')
   await expect(page.getByRole('switch', { name: 'Recurring sounds' })).toBeDisabled()
   await expect(page.getByRole('button', { name: 'Export' })).toBeEnabled()
   const start = page.getByRole('spinbutton', { name: 'Audio start (s)' })

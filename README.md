@@ -46,7 +46,11 @@ The editor supports up to four minutes, or 3:54 with complete demo passes. If th
 
 ## How the music drives the animation
 
-**Pick a passage.** Listen for a few distinct attacks with space between them. Try the bass hits in **Cairn** or the drums in **Ridgeline**. For an uploaded song, move **Audio start (s)** to the beginning of a chorus. After trying a demo, **Restore my excerpt** brings back your last upload and its start time. The studio keeps that audio in browser memory until you replace it, reset the studio or close the page.
+**Find a passage.** When an uploaded song has room for another full-length excerpt, Tracebeat looks for a better fit in the background. **Try passage** plays the suggestion and uses it for export. **Back to** restores your previous start. You can also set **Audio start (s)** yourself. If the search finds no clear improvement, it leaves your choice in place.
+
+The [search](src/passages.ts) runs locally. It scans the recording for distinct attacks spread across the montage, then checks up to ten excerpts with the same timing engine as playback. **Auto** builds a new sequence, **Sync cuts** adjusts the timing of your figures and **Manual** keeps your cuts fixed. The score rewards reactions on prominent accents, especially cuts, and penalizes long silences. It estimates timing, so listen for the mood you want before exporting.
+
+**Compare with a demo.** Try the bass hits in **Cairn** or the drums in **Ridgeline**. After trying a demo, **Restore my excerpt** brings back your last upload and its start time. The studio keeps that audio in browser memory until you replace it, reset the studio or close the page.
 
 **Check the fit.** In Auto with intensity above zero, Tracebeat gives a hint near the music tile if the excerpt is nearly silent, has few clear attacks or leaves many accents unanswered. A [separate check](src/recognition.ts) looks for short rises in eight frequency bands and picks up to eight prominent accents per 18 seconds. If at most half fall within 100 ms of a cut, pulse or enabled gesture, the hint shows the count. This estimates timing only. You can always keep the music and export.
 

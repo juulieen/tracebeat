@@ -25,6 +25,7 @@ import { align, analyze, repeatMusic } from './music.ts'
 import { assessExcerpt } from './recognition.ts'
 import { loadBackdrop, tile, type Backdrop, type Scene, type Style } from './scene.ts'
 import { Inspector, type Kind, type Media } from './Inspector.tsx'
+import { PassagePicker } from './PassagePicker.tsx'
 import { defaultTrack, soundtracks, type Song, type Soundtrack } from './soundtracks.ts'
 import { Timeline } from './Timeline.tsx'
 import { usePlayer } from './usePlayer.ts'
@@ -431,6 +432,25 @@ function App() {
             },
             background,
             song,
+            passage: song &&
+              !song.demo &&
+              music &&
+              duration >= 5 &&
+              song.buffer.duration - duration >= 0.5 &&
+              !selection.reading && (
+                <PassagePicker
+                  {...{ fr, duration, timing, music, mode }}
+                  template={edit.cues}
+                  buffer={song.buffer}
+                  recurring={style.recurring}
+                  pulses={style.intensity > 0}
+                  select={(start) => {
+                    player.playNextExcerpt()
+                    setTiming({ ...edit, start })
+                    setNotice('')
+                  }}
+                />
+              ),
             guidance,
             recurringHits: music?.gestures.length ?? 0,
             restoreUpload: upload ? restoreUpload : undefined,

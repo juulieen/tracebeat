@@ -102,6 +102,7 @@ type Props = {
   cancelImport: () => void
   background: Media
   song: Song | null
+  passage: ReactNode
   guidance: ReturnType<typeof assessExcerpt>
   recurringHits: number
   restoreUpload?: () => void
@@ -133,6 +134,7 @@ export function Inspector({
   cancelImport,
   background,
   song,
+  passage,
   guidance,
   recurringHits,
   restoreUpload,
@@ -299,6 +301,7 @@ export function Inspector({
               (song ? ' · ' + Number(song.buffer.duration.toFixed(1)) + ' s' : '')
             }
           />
+          {passage}
           {guidance && (
             <MusicAdvice fr={fr} advice={guidance} current={demoSong} switchSong={switchSong} />
           )}
@@ -575,8 +578,8 @@ function MusicAdvice({
       <p>
         {reason === 'missed'
           ? fr
-            ? `L’animation suit ${advice.matched} des ${advice.total} accents les plus nets. `
-            : `The animation follows ${advice.matched} of the ${advice.total} clearest accents. `
+            ? `Sur l’extrait actuel, l’animation suit ${advice.matched} des ${advice.total} accents les plus nets. `
+            : `On the current excerpt, the animation follows ${advice.matched} of the ${advice.total} clearest accents. `
           : fr
             ? 'Les figures risquent de peu bouger. '
             : 'The figures may barely move. '}

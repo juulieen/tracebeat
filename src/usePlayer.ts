@@ -11,6 +11,7 @@ export function usePlayer(scene: Scene | null, audio: AudioBuffer | null) {
   const [position, setTime] = useState(0)
   const time = audio && position >= audio.duration ? 0 : position
   const started = useRef(0)
+  const audition = useRef(false)
   const clip = scene?.background instanceof HTMLVideoElement ? scene.background : null
 
   function stop() {
@@ -22,11 +23,23 @@ export function usePlayer(scene: Scene | null, audio: AudioBuffer | null) {
     clip?.pause()
     setPlaying(false)
   }
+  function resume() {
+    const ctx = (context.current ??= new AudioContext())
+    void ctx.resume()
+    return ctx
+  }
+  // Unlock audio on the click, then wait for the new excerpt and its
+  // choreography before starting either the sound or the video.
+  function playNextExcerpt() {
+    stop()
+    resume()
+    setTime(0)
+    audition.current = true
+  }
   function play(position: number) {
     if (!audio || !scene) return
     stop()
-    const ctx = (context.current ??= new AudioContext())
-    void ctx.resume()
+    const ctx = resume()
     const node = ctx.createBufferSource()
     node.buffer = audio
     node.loop = true
@@ -59,7 +72,10 @@ export function usePlayer(scene: Scene | null, audio: AudioBuffer | null) {
   // timeline. Preserve the playhead if it still lies inside the new edit.
   useEffect(() => {
     if (position !== time) setTime(time)
-    if (source.current && source.current.buffer !== audio) play(time)
+    if (audition.current) {
+      audition.current = false
+      play(0)
+    } else if (source.current && source.current.buffer !== audio) play(time)
   }, [audio])
 
   useEffect(() => {
@@ -94,5 +110,5 @@ export function usePlayer(scene: Scene | null, audio: AudioBuffer | null) {
     },
     [],
   )
-  return { canvas, time, playing, muted, stop, toggle, mute, jump }
+  return { canvas, time, playing, muted, stop, toggle, mute, jump, playNextExcerpt }
 }
