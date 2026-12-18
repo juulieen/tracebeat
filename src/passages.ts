@@ -162,7 +162,7 @@ export async function searchPassages(
   return passages
 }
 
-export function recommend(
+export function rankPassages(
   passages: Passage[],
   current: Passage,
   recurring: boolean,
@@ -185,15 +185,26 @@ export function recommend(
     const lull = Math.max(0, p.longest - 4) / p.duration
     return (0.5 * hits + 0.35 * onCut) / target + 0.15 * pace - p.quiet - lull
   }
-  let best: Passage | undefined
-  let score = rate(current) + 0.04
-  for (const p of passages) {
-    if (Math.abs(p.start - current.start) < 0.5) continue
-    const candidate = rate(p)
-    if (candidate > score) {
-      best = p
-      score = candidate
-    }
+  const margin = 0.04
+  const improvement = rate(current) + margin
+  const ranked = passages
+    .map((passage) => ({ passage, score: rate(passage) }))
+    .filter(({ score }) => score > margin)
+    .sort((a, b) => b.score - a.score)
+
+  // Keep the strongest correction even when it's a small shift (especially
+  // for locked cuts). Other choices should have at least 75% fresh audio.
+  const spacing = current.duration * 0.75
+  const choices: Passage[] = []
+  let recommended: Passage | undefined
+  for (const { passage, score } of ranked) {
+    const distance = Math.abs(passage.start - current.start)
+    if (distance < 0.5) continue
+    if (!choices.length && score > improvement) recommended = passage
+    else if (distance < spacing) continue
+    if (choices.some((other) => Math.abs(other.start - passage.start) < spacing)) continue
+    choices.push(passage)
+    if (choices.length === 3) break
   }
-  return best
+  return { choices, recommended }
 }

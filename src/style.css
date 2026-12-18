@@ -278,42 +278,89 @@ small {
 }
 .passage {
   display: grid;
-  gap: 8px;
-  padding: 11px 12px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  padding: 6px;
   border: 1px solid #423953;
   border-radius: 10px;
   background: #282432;
 }
-.passage .row {
-  gap: 6px;
-  font-size: 12px;
-  flex-wrap: wrap;
-}
-.passage span {
+.passage-title,
+.passage-tag {
   display: flex;
   align-items: center;
   gap: 6px;
+  font-weight: 560;
   color: #d7c7ff;
+}
+.passage-title {
+  font-size: 12px;
+  padding: 5px 6px;
+}
+.passage-choice {
+  padding: 8px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: #211e2b;
+  text-align: left;
+  white-space: normal;
+}
+.passage-play {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #443957;
+  color: #d7c7ff;
+}
+.passage-choice:hover,
+.passage-choice[aria-current='true'] {
+  background: #393149;
+}
+.passage-choice[aria-current='true'] {
+  border-color: #b9a2f6;
+}
+.passage-choice:hover .passage-play,
+.passage-choice[aria-current='true'] .passage-play {
+  background: #d7c7ff;
+  color: #221730;
+}
+.passage-details {
+  flex: 1;
+}
+.passage-details .row {
+  flex-wrap: wrap;
+  gap: 2px 6px;
 }
 .passage strong {
   font-variant-numeric: tabular-nums;
   font-size: 12px;
+  white-space: nowrap;
+}
+.passage-tag {
+  font-size: 11px;
+  gap: 3px;
 }
 .passage small {
+  display: block;
+  margin-top: 3px;
   color: #c6c1d1;
   line-height: 1.45;
 }
-.passage button {
-  padding: 7px 10px;
-  border-radius: 6px;
-  background: #d7c7ff;
-  color: #221730;
-  font-weight: 600;
+.passage-back {
+  padding: 8px;
+  color: #d7c7ff;
+  font-size: 12px;
   gap: 5px;
 }
-.passage button:hover {
-  background: #ecdfff;
-  color: #221730;
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .music-advice {
   display: grid;

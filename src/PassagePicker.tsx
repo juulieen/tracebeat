@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
-import { AudioLines, Play, RotateCcw } from 'lucide-react'
+import { AudioLines, Check, Pause, Play, RotateCcw } from 'lucide-react'
 import type { Music } from './music.ts'
 import type { Timing, Mode, Cue } from './timing.ts'
-import { describePassage, recommend, type Passage, type SearchMessage } from './passages.ts'
+import { describePassage, rankPassages, type Passage, type SearchMessage } from './passages.ts'
 import PassageWorker from './passages.worker.ts?worker&inline'
 
 type Props = {
@@ -15,6 +15,8 @@ type Props = {
   music: Music
   recurring: boolean
   pulses: boolean
+  playing: boolean
+  toggle: () => void
   select: (start: number) => void
 }
 
@@ -94,89 +96,126 @@ export function PassagePicker({
   music,
   recurring,
   pulses,
+  playing,
+  toggle,
   select,
 }: Props) {
   const passages = usePassages(buffer, duration, mode, template)
   const current = useMemo(() => describePassage(timing.start, music, timing.cues), [timing, music])
-  const [trial, setTrial] = useState<{ from: number; to: number }>()
+  // Keep the original excerpt and the same rows throughout an audition.
+  // Choosing B after A must not turn A into the new starting point.
+  const [trial, setTrial] = useState<{ from: Passage; to: number; choices: Passage[] }>()
   useEffect(() => setTrial(undefined), [buffer, duration, mode, template])
   useEffect(() => {
     if (trial && trial.to !== timing.start) setTrial(undefined)
   }, [trial, timing.start])
-  const suggestion = passages && recommend(passages, current, recurring, pulses)
-  const active = trial && trial.to === timing.start
-  const passage = active ? current : suggestion
-  if (!passage) {
+  const active = trial?.to === timing.start ? trial : undefined
+  const origin = active?.from ?? current
+  const ranked = useMemo(
+    () => passages && rankPassages(passages, origin, recurring, pulses),
+    [passages, origin, recurring, pulses],
+  )
+  const choices = active?.choices ?? ranked?.choices
+  if (!choices?.length) {
     const text =
       passages === undefined
         ? fr
-          ? 'Recherche du passage le mieux calé…'
-          : 'Finding a passage that fits…'
+          ? 'Recherche de passages à essayer…'
+          : 'Finding passages to try…'
         : passages === null
           ? fr
             ? 'Recherche indisponible. Tu peux régler le début du son.'
             : 'Search unavailable. You can set the audio start.'
           : fr
-            ? 'Aucun passage nettement mieux calé.'
-            : 'No clearly better match found.'
+            ? 'Aucun autre passage assez bien calé.'
+            : 'No other suitable passage found.'
     return (
       <small className="passage-status" role="status">
         {text}
       </small>
     )
   }
-  const { matched, total, onCut } = recurring ? passage.recurring : passage.regular
-  const hits = pulses ? matched : onCut
+  const title =
+    choices.length > 1
+      ? fr
+        ? 'Comparer les passages'
+        : 'Compare passages'
+      : fr
+        ? 'Passage à essayer'
+        : 'Try a passage'
   return (
-    <div className="passage" aria-live="polite">
-      <div className="row">
-        <span>
-          <AudioLines size={15} />
-          {active
-            ? fr
-              ? 'Passage utilisé'
-              : 'Using suggestion'
+    <div className="passage" role="group" aria-label={title}>
+      <div className="passage-title">
+        <AudioLines size={15} />
+        {title}
+      </div>
+      {choices.map((passage) => {
+        const { start } = passage
+        const selected = active?.to === start
+        const { matched, total, onCut } = recurring ? passage.recurring : passage.regular
+        const hits = pulses ? matched : onCut
+        const action = selected
+          ? playing
+            ? 'Pause'
             : fr
-              ? 'Passage suggéré'
-              : 'Suggested passage'}
-        </span>
-        <strong>
-          {stamp(passage.start)} – {stamp(passage.start + duration)}
-        </strong>
-      </div>
-      <div className="row">
-        <small>
-          {fr ? `${hits}/${total} accents calés` : `${hits}/${total} accents in sync`}
-          {pulses && onCut > 0 && (
-            <>
-              <br />
-              {fr ? `dont ${onCut} sur une coupe` : `${onCut} on a cut`}
-            </>
-          )}
-        </small>
-        {active ? (
+              ? 'Reprendre'
+              : 'Resume'
+          : fr
+            ? 'Essayer'
+            : 'Try passage'
+        const Icon = selected && playing ? Pause : Play
+        return (
           <button
+            key={start}
+            className="passage-choice"
+            aria-current={selected}
             onClick={() => {
-              setTrial(undefined)
-              select(trial.from)
+              if (selected) return toggle()
+              setTrial({ from: origin, to: start, choices })
+              select(start)
             }}
           >
-            <RotateCcw size={14} />
-            {fr ? 'Revenir à ' : 'Back to '}
-            {stamp(trial.from)}
+            <span className="passage-play">
+              <Icon size={13} fill="currentColor" />
+              <span className="sr-only">{action}</span>
+            </span>
+            <span className="passage-details">
+              <span className="row">
+                <strong>
+                  {stamp(start)} – {stamp(start + duration)}
+                </strong>
+                {selected ? (
+                  <span className="passage-tag">
+                    <Check size={12} />
+                    {fr ? 'Sélectionné' : 'Selected'}
+                  </span>
+                ) : (
+                  ranked?.recommended === passage && (
+                    <span className="passage-tag">{fr ? 'Conseillé' : 'Recommended'}</span>
+                  )
+                )}
+              </span>
+              <small>
+                {fr ? `${hits}/${total} accents calés` : `${hits}/${total} accents in sync`}
+                {pulses && onCut > 0 && (fr ? ` · ${onCut} sur une coupe` : ` · ${onCut} on a cut`)}
+              </small>
+            </span>
           </button>
-        ) : (
-          <button
-            onClick={() => {
-              setTrial({ from: timing.start, to: passage.start })
-              select(passage.start)
-            }}
-          >
-            <Play size={13} fill="currentColor" />
-            {fr ? 'Essayer' : 'Try passage'}
-          </button>
-        )}
-      </div>
+        )
+      })}
+      {active && (
+        <button
+          className="passage-back"
+          onClick={() => {
+            setTrial(undefined)
+            select(origin.start)
+          }}
+        >
+          <RotateCcw size={14} />
+          {fr ? 'Revenir à ' : 'Back to '}
+          {stamp(origin.start)}
+        </button>
+      )}
     </div>
   )
 }

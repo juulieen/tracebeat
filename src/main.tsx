@@ -444,6 +444,8 @@ function App() {
                   buffer={song.buffer}
                   recurring={style.recurring}
                   pulses={style.intensity > 0}
+                  playing={player.playing}
+                  toggle={player.toggle}
                   select={(start) => {
                     player.playNextExcerpt()
                     setTiming({ ...edit, start })

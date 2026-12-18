@@ -156,6 +156,72 @@ test('a passage suggestion waits for a click, plays the edit and restores the or
   await expect(tryPassage).toBeHidden()
 })
 
+test('compare passages in place, pause the selection and return to the original trim', async ({
+  page,
+}, testInfo) => {
+  const { execFileSync } = await import('node:child_process')
+  await mkdir(testInfo.outputDir, { recursive: true })
+  const path = testInfo.outputPath('medley.wav')
+  // Separate three rhythmic sections with silence so each can fill an edit.
+  execFileSync('ffmpeg', [
+    '-v',
+    'error',
+    '-y',
+    '-i',
+    'public/cairn.mp3',
+    '-i',
+    'public/ridgeline.mp3',
+    '-filter_complex',
+    '[0:a]apad=pad_dur=10[a];[1:a]apad=pad_dur=10[b];[1:a]asetrate=42000[c];' +
+      '[a][b][c]concat=n=3:v=0:a=1,adelay=22000:all=1',
+    '-ar',
+    '24000',
+    '-ac',
+    '1',
+    path,
+  ])
+  await page.goto('/')
+  await expect(page.getByRole('button', { name: 'Export', exact: true })).toBeEnabled()
+  await page.getByLabel('Import music', { exact: true }).setInputFiles(path)
+  const start = page.getByRole('spinbutton', { name: 'Audio start (s)' })
+  await start.fill('1.25')
+  await start.press('Enter')
+  const panel = page.getByRole('group', { name: 'Compare passages' })
+  const choices = panel.locator('.passage-choice')
+  const selected = panel.locator('[aria-current=true]')
+  const times = () => choices.locator('strong').allTextContents()
+  const pause = page.getByRole('button', { name: 'Pause', exact: true })
+  await expect(panel).toBeVisible({ timeout: 30000 })
+  await expect(choices).toHaveCount(3)
+  await expect(choices.first()).toContainText('Recommended')
+  await expect(start).toHaveValue('1.25')
+  await expect(selected).toHaveCount(0)
+  const order = await times()
+  const offsets = []
+  for (const index of [0, 2, 1, 0]) {
+    await choices.nth(index).click()
+    await expect(pause).toBeVisible()
+    await expect(selected).toHaveCount(1)
+    await expect(selected).toContainText(order[index])
+    await expect(selected).toContainText('Selected')
+    await expect(panel.getByRole('button', { name: 'Back to 0:01.25' })).toBeVisible()
+    offsets.push(await start.inputValue())
+    expect(await times()).toEqual(order)
+  }
+  expect(new Set(offsets).size).toBe(3)
+  expect(offsets[0]).toBe(offsets[3])
+  await selected.click()
+  await expect(pause).toBeHidden()
+  await selected.click()
+  await expect(pause).toBeVisible()
+  await panel.getByRole('button', { name: 'Back to 0:01.25' }).click()
+  await expect(start).toHaveValue('1.25')
+  await expect(selected).toHaveCount(0)
+  expect(await times()).toEqual(order)
+  await page.getByLabel('Import music', { exact: true }).setInputFiles('public/ridgeline.mp3')
+  await expect(panel).toBeHidden()
+})
+
 test('a quiet upload offers demos and a way back to the same excerpt', async ({
   page,
 }, testInfo) => {
@@ -179,7 +245,7 @@ test('a quiet upload offers demos and a way back to the same excerpt', async ({
   await expect(advice).toBeHidden()
   await page.getByLabel('Import music', { exact: true }).setInputFiles(path)
   await expect(advice).toContainText('Almost silent')
-  await expect(page.locator('.passage-status')).toContainText('No clearly better match found.')
+  await expect(page.locator('.passage-status')).toContainText('No other suitable passage found.')
   await expect(page.getByRole('switch', { name: 'Recurring sounds' })).toBeDisabled()
   await expect(page.getByRole('button', { name: 'Export' })).toBeEnabled()
   const start = page.getByRole('spinbutton', { name: 'Audio start (s)' })

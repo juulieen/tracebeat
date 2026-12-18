@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { analyze } from '../src/music.ts'
 import { compose } from '../src/compose.ts'
-import { describePassage, recommend, searchPassages, type Search } from '../src/passages.ts'
+import { describePassage, rankPassages, searchPassages, type Search } from '../src/passages.ts'
 import { fadeTail, type Cue } from '../src/timing.ts'
 
 const sampleRate = 12000
@@ -38,11 +38,11 @@ const current = describePassage(0, intro, compose(intro, duration))
 
 test('a quieter passage near the end beats a loud intro, even with opposite stereo phases', async () => {
   const options = await searchPassages(config, read)
-  const best = recommend(options, current, false, true)
+  const best = rankPassages(options, current, false, true).recommended
   assert.ok(best && Math.abs(best.start - offset) < 0.5)
   assert.equal(best.regular.matched, 4)
   assert.equal(best.regular.onCut, 4)
-  assert.equal(recommend(options, best, false, true), undefined)
+  assert.equal(rankPassages(options, best, false, true).recommended, undefined)
   const music = analyze(await read(best.start * sampleRate, duration * sampleRate), sampleRate)
   assert.deepEqual(describePassage(best.start, music, compose(music, duration)), best)
 })
@@ -51,7 +51,7 @@ test('fixed cuts refine the start between scan steps, and synced cuts follow nea
   const original = structuredClone(template)
   for (const mode of ['manual', 'sync'] as const) {
     const options = await searchPassages({ ...config, mode }, read)
-    const best = recommend(options, current, false, false)
+    const best = rankPassages(options, current, false, false).recommended
     assert.ok(best)
     assert.equal(best.regular.onCut, 4)
     if (mode === 'manual') {
@@ -68,7 +68,10 @@ test('short recordings and silence never generate a looped or arbitrary suggesti
   assert.deepEqual(await searchPassages({ ...config, length: sampleRate * 4 }, none), [])
   const silent = await searchPassages(config, async (_, n) => [new Float32Array(n)])
   assert.deepEqual(silent, [])
-  assert.equal(recommend([current], { ...current, start: 2 }, false, true), undefined)
+  assert.equal(
+    rankPassages([current], { ...current, start: 2 }, false, true).recommended,
+    undefined,
+  )
 })
 
 test('pulses, gestures and cuts inside an empty sky cannot improve a suggestion', () => {
@@ -84,17 +87,46 @@ test('pulses, gestures and cuts inside an empty sky cannot improve a suggestion'
     { figure: 'heart', seconds: 6 },
   ])
   assert.deepEqual(passage.recurring, { total: 4, matched: 1, onCut: 1, responses: 1 })
-  assert.equal(recommend([passage], current, true, true), undefined)
+  assert.equal(rankPassages([passage], current, true, true).recommended, undefined)
 })
 
 test('scoring only counts active reactions and keeps near ties on the current start', () => {
   const regular = { total: 4, onCut: 1, matched: 2, responses: 5 }
   const recurring = { ...regular, matched: 4 }
   const other = { ...current, quiet: 0, start: 8, cuts: 5, longest: 2, regular, recurring }
-  assert.equal(recommend([other], current, false, true), undefined)
-  assert.equal(recommend([other], current, true, false), undefined)
-  assert.equal(recommend([other], current, true, true), other)
-  assert.equal(recommend([other], { ...other, start: 0, quiet: 0.02 }, true, true), undefined)
+  assert.deepEqual(rankPassages([other], current, false, true).choices, [])
+  assert.deepEqual(rankPassages([other], current, true, false).choices, [])
+  assert.equal(rankPassages([other], current, true, true).recommended, other)
+  const nearTie = rankPassages([other], { ...other, start: 0, quiet: 0.02 }, true, true)
+  assert.equal(nearTie.recommended, undefined)
+  assert.deepEqual(nearTie.choices, [other])
+})
+
+test('the comparison ranks up to three distinct passages and keeps a nearby timing fix', () => {
+  const cue = (start: number, onCut: number) => ({
+    ...current,
+    start,
+    cuts: 5,
+    longest: 2,
+    quiet: 0,
+    regular: { total: 4, matched: 4, onCut, responses: 5 },
+  })
+  const best = cue(1, 4)
+  const second = cue(28, 3)
+  const third = cue(56, 2)
+  const fourth = cue(82, 1)
+  const options = [third, cue(4, 3), fourth, second, best, cue(31, 3), { ...current, start: 100 }]
+  const original = structuredClone(options)
+  const result = rankPassages(options, current, false, true)
+  assert.equal(result.recommended, best)
+  assert.deepEqual(result.choices, [best, second, third])
+  assert.deepEqual(options, original)
+
+  // A strong original still leaves room for taste, without claiming a better fit.
+  const comparison = rankPassages(options, best, false, true)
+  assert.equal(comparison.recommended, undefined)
+  assert.deepEqual(comparison.choices, [second, third, fourth])
+  assert.deepEqual(rankPassages([best, cue(1.3, 4)], best, false, true).choices, [])
 })
 
 test('a fitted montage ranks the same fade as playback without modifying the recording', async () => {
