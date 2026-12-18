@@ -12,7 +12,7 @@ Three bass hits draw a star, a grid and a spiral above the mountains. Four secon
 
 1. **Choose your routes.** Import GPX, FIT or TCX files, [bring in your Strava activities](#strava) or try the 24 fictional demo routes. Tracebeat starts with up to 16. In **Routes**, drag **Count** or type a number. Use **Choose** to pick individual routes by their outline and distance.
 2. **Pick a backdrop.** Drop a photo or video onto the second media tile. The editor center-crops it to 9:16. Adjust the height and size to fit the sky. Turn off Nightfall to preserve your original lighting.
-3. **Choose the soundtrack.** Switch between the three [demo tracks](#about-the-demo) below the music tile, or drop your own song onto the tile. Try the suggested passages or set the start yourself. The backdrop is muted. To use its audio, select the same video in Music if your browser can decode it. Short files loop.
+3. **Choose the soundtrack.** Switch between the three [demo tracks](#about-the-demo) below the music tile, or drop your own song onto the tile. Then [pick the passage](#how-the-music-drives-the-animation) on the waveform of the whole song, or try one of the suggestions. The backdrop is muted. To use its audio, select the same video in Music if your browser can decode it. Short files loop.
 4. **Choose a mode.** **Auto** generates a new sequence for the selected excerpt. Try switching to Ridgeline and watch where the burst lands. **Sync cuts** keeps your figures and moves cuts to nearby accents. **Manual** keeps both figures and timings. You can try Auto and return to your manual edit.
 5. **Adjust intensity.** Move **Intensity** during playback to change how far the routes spring out and how brightly they glow. Try 0% for the original, softer motion, 75% for the default or 100% for the strongest accents. Your figures, cuts and soundtrack stay in place.
 6. **Fine-tune by ear.** Scrub to a figure, change it in the dropdown, add one or choose Empty sky for a pause. Each figure can last from 0.5 to 10 seconds. You can add figures by hand up to 24. Longer automatic edits can generate more, and each remains editable. Press **M** or tap the diamond to move the nearest transition to the playhead. Only the two neighboring durations change. Editing a generated sequence switches to Manual.
@@ -46,7 +46,13 @@ The editor supports up to four minutes, or 3:54 with complete demo passes. If th
 
 ## How the music drives the animation
 
-**Compare passages.** Tracebeat looks for up to three passages in your upload that fit the full edit. Tap a time range to play it with your animation and select it for export. Tap it again to pause or resume. You can switch as often as you like. **Back to** restores the start you had before trying any of them. You can also set **Audio start (s)** yourself.
+**Pick the passage.** After you upload a song, the **Passage** panel below the music tile shows the whole recording. The orange window is the excerpt your edit plays, and its range appears above the waveform. Drag the window along the song, or click outside it to start the excerpt at that point. Release to hear the new excerpt with your animation from the beginning. Click inside the window to pause or resume. The white line follows the playhead.
+
+With the waveform focused, **← / →** move the start by 0.1 seconds, **Page Up / Page Down** by 5 seconds, and **Home / End** go to the first or last complete excerpt. Tracebeat applies the change half a second after the last key press. Under the waveform, the panel counts how many prominent accents the animation answers in the current excerpt. To enter an exact time, use **Audio start (s)** in Choreography.
+
+<a href="https://juulieen.github.io/tracebeat/"><img src="docs/passage.webp" width="360" alt="The Passage panel shows the whole song as a waveform, with the excerpt in an orange window and three suggested passages below"></a>
+
+**Compare suggestions.** Tracebeat looks for up to three passages in your upload that fit the full edit. Purple bars under the waveform show where they are. Tap a time range to play it with your animation and select it for export. Tap it again to pause or resume. You can switch as often as you like. **Back to** restores the start you had before you tried a suggestion or moved the window.
 
 The choices share at most a quarter of their running time with each other. You may see fewer on a short song or one with few distinct accents. **Recommended** marks a clear improvement in timing over your original excerpt. Other passages are there to try even when your original already works well.
 

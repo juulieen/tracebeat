@@ -186,7 +186,7 @@ test('compare passages in place, pause the selection and return to the original 
   const start = page.getByRole('spinbutton', { name: 'Audio start (s)' })
   await start.fill('1.25')
   await start.press('Enter')
-  const panel = page.getByRole('group', { name: 'Compare passages' })
+  const panel = page.getByRole('group', { name: 'Suggested passages' })
   const choices = panel.locator('.passage-choice')
   const selected = panel.locator('[aria-current=true]')
   const times = () => choices.locator('strong').allTextContents()
@@ -204,7 +204,7 @@ test('compare passages in place, pause the selection and return to the original 
     await expect(selected).toHaveCount(1)
     await expect(selected).toContainText(order[index])
     await expect(selected).toContainText('Selected')
-    await expect(panel.getByRole('button', { name: 'Back to 0:01.25' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Back to 0:01.25' })).toBeVisible()
     offsets.push(await start.inputValue())
     expect(await times()).toEqual(order)
   }
@@ -214,12 +214,98 @@ test('compare passages in place, pause the selection and return to the original 
   await expect(pause).toBeHidden()
   await selected.click()
   await expect(pause).toBeVisible()
-  await panel.getByRole('button', { name: 'Back to 0:01.25' }).click()
+  await page.getByRole('button', { name: 'Back to 0:01.25' }).click()
   await expect(start).toHaveValue('1.25')
   await expect(selected).toHaveCount(0)
   expect(await times()).toEqual(order)
   await page.getByLabel('Import music', { exact: true }).setInputFiles('public/ridgeline.mp3')
   await expect(panel).toBeHidden()
+})
+
+test('drag, click or nudge the passage on the waveform, then return to the original start', async ({
+  page,
+}, testInfo) => {
+  const { execFileSync } = await import('node:child_process')
+  await mkdir(testInfo.outputDir, { recursive: true })
+  const path = testInfo.outputPath('long.wav')
+  execFileSync('ffmpeg', [
+    '-v',
+    'error',
+    '-y',
+    '-i',
+    'public/ridgeline.mp3',
+    '-filter_complex',
+    '[0:a]apad=pad_dur=2[a];[a][0:a]concat=n=2:v=0:a=1,adelay=4000:all=1',
+    '-ar',
+    '24000',
+    '-ac',
+    '1',
+    path,
+  ])
+  await page.goto('/')
+  await expect(page.getByRole('button', { name: 'Export', exact: true })).toBeEnabled()
+  await page.getByLabel('Import music', { exact: true }).setInputFiles(path)
+  const wave = page.getByRole('slider', { name: 'Music passage' })
+  const start = page.getByRole('spinbutton', { name: 'Audio start (s)' })
+  const playhead = page.getByRole('slider', { name: 'Playhead' })
+  const pause = page.getByRole('button', { name: 'Pause', exact: true })
+  const back = page.getByRole('button', { name: 'Back to 0:00' })
+  const value = async () => Number(await start.inputValue())
+  await expect(wave).toBeVisible({ timeout: 30000 })
+  await expect(wave).toHaveAttribute('aria-valuetext', '0:00 – 0:18')
+  const total = Number(await wave.getAttribute('aria-valuemax')) + 18
+  expect(total).toBeGreaterThan(40)
+  const box = (await wave.boundingBox())!
+  const y = box.y + box.height / 2
+  const x = (seconds: number) => box.x + (box.width * seconds) / total
+
+  // Grab the middle of the window and drop it 15 seconds later.
+  await page.mouse.move(x(9), y)
+  await page.mouse.down()
+  for (let i = 1; i <= 5; i++) await page.mouse.move(x(9 + 3 * i), y)
+  await expect(page.locator('.passage-current')).toContainText('Release to hear')
+  await expect(start).toHaveValue('0')
+  await page.mouse.up()
+  await expect(pause).toBeVisible()
+  expect(Math.abs((await value()) - 15)).toBeLessThan(0.5)
+  await expect(back).toBeVisible()
+  await expect(page.locator('.passage-current')).toContainText('accents')
+
+  // A click on the window toggles playback without moving it.
+  const dropped = await value()
+  await page.mouse.click(x(dropped + 9), y)
+  await expect(pause).toBeHidden()
+  expect(await value()).toBe(dropped)
+
+  // Arrows nudge the start without stepping through figures.
+  await page.mouse.click(x(dropped + 9), y)
+  await pause.click()
+  await playhead.press('Home')
+  await wave.focus()
+  for (let i = 0; i < 3; i++) await wave.press('ArrowRight')
+  await expect(wave).toHaveAttribute(
+    'aria-valuenow',
+    String(Math.round((dropped + 0.3) * 100) / 100),
+  )
+  await expect(playhead).toHaveAttribute('aria-valuenow', '0')
+  await expect(start).toHaveValue(String(Math.round((dropped + 0.3) * 100) / 100))
+  await expect(pause).toBeVisible()
+
+  // Outside the window, the excerpt starts where you click and stops at the end.
+  await page.mouse.click(box.x + box.width - 2, y)
+  await expect(start).toHaveValue((await wave.getAttribute('aria-valuemax'))!)
+  await page.mouse.click(x(2), y)
+  expect(Math.abs((await value()) - 2)).toBeLessThan(0.5)
+
+  await back.click()
+  await expect(start).toHaveValue('0')
+  await expect(back).toBeHidden()
+  await wave.focus()
+  await wave.press('End')
+  await wave.press('Home')
+  await page.waitForTimeout(700)
+  await expect(start).toHaveValue('0')
+  await expect(back).toBeHidden()
 })
 
 test('a quiet upload offers demos and a way back to the same excerpt', async ({

@@ -435,7 +435,6 @@ function App() {
             passage: song &&
               !song.demo &&
               music &&
-              duration >= 5 &&
               song.buffer.duration - duration >= 0.5 &&
               !selection.reading && (
                 <PassagePicker
@@ -445,6 +444,7 @@ function App() {
                   recurring={style.recurring}
                   pulses={style.intensity > 0}
                   playing={player.playing}
+                  time={player.time}
                   toggle={player.toggle}
                   select={(start) => {
                     player.playNextExcerpt()

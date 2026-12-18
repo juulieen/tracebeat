@@ -43,21 +43,29 @@ function stamp(t: number) {
   const pad = (v: number) => String(Math.floor(v)).padStart(2, '0')
   return pad(t / 60) + ':' + pad(t % 60) + '.' + Math.floor((t * 10) % 10)
 }
+// One RMS bar per column in a 960 × 34 view box.
+export function wavePath(audio: AudioBuffer, bars = 320) {
+  const data = audio.getChannelData(0)
+  const step = 960 / bars
+  let d = ''
+  for (let i = 0; i < bars; i++) {
+    const left = Math.floor((i * data.length) / bars)
+    const right = Math.max(left + 1, Math.floor(((i + 1) * data.length) / bars))
+    let total = 0
+    for (let j = left; j < right; j++) total += (data[j] ?? 0) ** 2
+    const peak = Math.max(1, Math.min(16, 42 * Math.sqrt(total / (right - left))))
+    d +=
+      'M' +
+      (step * (i + 0.5)).toFixed(2) +
+      ' ' +
+      (17 - peak).toFixed(2) +
+      'v' +
+      (2 * peak).toFixed(2)
+  }
+  return d
+}
 const Wave = memo(function Wave({ audio }: { audio: AudioBuffer }) {
-  const path = useMemo(() => {
-    const data = audio.getChannelData(0)
-    const length = 320
-    let d = ''
-    for (let i = 0; i < length; i++) {
-      const left = Math.floor((i * data.length) / length)
-      const right = Math.floor(((i + 1) * data.length) / length)
-      let total = 0
-      for (let j = left; j < right; j++) total += data[j] ** 2
-      const peak = Math.max(1, Math.min(16, 42 * Math.sqrt(total / (right - left))))
-      d += 'M' + (3 * i + 1.5) + ' ' + (17 - peak) + 'v' + 2 * peak
-    }
-    return d
-  }, [audio])
+  const path = useMemo(() => wavePath(audio), [audio])
   return (
     <svg className="waveform" viewBox="0 0 960 34" preserveAspectRatio="none" aria-hidden>
       <path d={path} stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
