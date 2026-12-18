@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import type { Style } from './scene.ts'
 import type { Reveal } from './choreography.ts'
+import type { assessExcerpt } from './recognition.ts'
 import { maxDuration, normalDuration } from './duration.ts'
 import { figures, maxFigures, type Cue, type Figure, type Timing, type Mode } from './timing.ts'
 import { FigureIcon } from './Figures.tsx'
@@ -101,6 +102,9 @@ type Props = {
   cancelImport: () => void
   background: Media
   song: Song | null
+  guidance: ReturnType<typeof assessExcerpt>
+  recurringHits: number
+  restoreUpload?: () => void
   switchSong: (track: Soundtrack) => void
   timing: Timing
   style: Style
@@ -129,6 +133,9 @@ export function Inspector({
   cancelImport,
   background,
   song,
+  guidance,
+  recurringHits,
+  restoreUpload,
   switchSong,
   timing,
   style,
@@ -160,6 +167,23 @@ export function Inspector({
   const demo = routes === samples
   const demoSong = song?.demo
   const credit = song?.credit
+  function recurringHint() {
+    if (!recurringHits)
+      return fr
+        ? 'Aucune répétition assez nette dans cet extrait.'
+        : 'No clear repeats in this excerpt.'
+    if (!style.intensity)
+      return fr
+        ? 'Augmente l’intensité pour voir les mouvements.'
+        : 'Raise intensity to see the gestures.'
+    if (style.recurring)
+      return fr
+        ? `${recurringHits} accents en violet. Les graves soulèvent la figure, les sons plus clairs la font pivoter.`
+        : `${recurringHits} accents in purple. Low sounds lift the figure, brighter ones turn it.`
+    return fr
+      ? 'Un même son déclenche le même geste, sans déplacer les coupes.'
+      : 'Repeat a gesture when a sound returns. Cut timing stays the same.'
+  }
   function durationHint() {
     if (selection.reading)
       return fr ? 'Calcul à la fin de l’import.' : 'Calculated when import finishes.'
@@ -275,17 +299,22 @@ export function Inspector({
               (song ? ' · ' + Number(song.buffer.duration.toFixed(1)) + ' s' : '')
             }
           />
+          {guidance && (
+            <MusicAdvice fr={fr} advice={guidance} current={demoSong} switchSong={switchSong} />
+          )}
           <div
             className="soundtracks"
             role="group"
             aria-label={fr ? 'Musiques de démo' : 'Demo music'}
           >
-            {alternatives.map((id, i) => (
-              <button key={id} className="alternate" onClick={() => switchSong(id)}>
-                {i === 0 && <ArrowLeftRight size={14} />}
-                {soundtracks[id].name}
-              </button>
-            ))}
+            {alternatives
+              .filter((id) => !guidance || id === 'monkeys')
+              .map((id, i) => (
+                <button key={id} className="alternate" onClick={() => switchSong(id)}>
+                  {i === 0 && <ArrowLeftRight size={14} />}
+                  {soundtracks[id].name}
+                </button>
+              ))}
             {credit && (
               <>
                 <a href={credit.license} target="_blank" rel="noreferrer">
@@ -293,6 +322,12 @@ export function Inspector({
                 </a>
                 <CopyCredit fr={fr} text={credit.text} />
               </>
+            )}
+            {restoreUpload && (
+              <button className="alternate" onClick={restoreUpload}>
+                <RotateCcw size={13} />
+                {fr ? 'Revenir à mon extrait' : 'Restore my excerpt'}
+              </button>
             )}
           </div>
         </div>
@@ -347,6 +382,20 @@ export function Inspector({
           />
           <output>{style.intensity}%</output>
         </label>
+        <div className="recurring-control">
+          <label className="row">
+            {fr ? 'Sons récurrents' : 'Recurring sounds'}
+            <input
+              type="checkbox"
+              role="switch"
+              checked={style.recurring}
+              disabled={!recurringHits && !style.recurring}
+              aria-describedby="recurring-help"
+              onChange={(e) => restyle({ ...style, recurring: e.target.checked })}
+            />
+          </label>
+          <small id="recurring-help">{recurringHint()}</small>
+        </div>
         <div className="timing">
           <label>
             <span>
@@ -500,6 +549,54 @@ export function Inspector({
         {fr ? 'Tes fichiers restent sur cet appareil.' : 'Your files stay on this device.'}
       </footer>
     </aside>
+  )
+}
+
+function MusicAdvice({
+  fr,
+  advice,
+  current,
+  switchSong,
+}: {
+  fr: boolean
+  advice: NonNullable<Props['guidance']>
+  current?: Soundtrack
+  switchSong: Props['switchSong']
+}) {
+  const { reason } = advice
+  const heading = {
+    silent: fr ? 'Extrait presque silencieux' : 'Almost silent excerpt',
+    sparse: fr ? 'Peu de frappes nettes' : 'Few clear hits',
+    missed: fr ? 'Certains accents risquent de passer inaperçus' : 'Some accents may go unnoticed',
+  }
+  return (
+    <div className="music-advice" role="note" aria-live="polite">
+      <strong>{heading[reason]}</strong>
+      <p>
+        {reason === 'missed'
+          ? fr
+            ? `L’animation suit ${advice.matched} des ${advice.total} accents les plus nets. `
+            : `The animation follows ${advice.matched} of the ${advice.total} clearest accents. `
+          : fr
+            ? 'Les figures risquent de peu bouger. '
+            : 'The figures may barely move. '}
+        {fr
+          ? 'Essaie un refrain où chaque frappe ressort ou compare avec une démo.'
+          : 'Try a chorus with distinct hits or compare with a demo.'}
+      </p>
+      <div>
+        {current !== 'cairn' && (
+          <button aria-label="Cairn" onClick={() => switchSong('cairn')}>
+            Cairn <small>{fr ? 'Basses espacées' : 'Spaced bass hits'}</small>
+          </button>
+        )}
+        {current !== 'ridgeline' && (
+          <button aria-label="Ridgeline" onClick={() => switchSong('ridgeline')}>
+            Ridgeline <small>{fr ? 'Percussions' : 'Drums'}</small>
+          </button>
+        )}
+      </div>
+    </div>
   )
 }
 

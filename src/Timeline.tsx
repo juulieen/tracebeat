@@ -77,6 +77,7 @@ type Props = {
   expand: () => void
   markHere: () => void
   music: Music | null
+  recurring: boolean
 }
 export function Timeline({
   player,
@@ -89,6 +90,7 @@ export function Timeline({
   expanded,
   expand,
   music,
+  recurring,
   markHere,
 }: Props) {
   const { playing, time, muted, jump, toggle, mute } = player
@@ -126,6 +128,14 @@ export function Timeline({
         />
       )),
     [music, duration],
+  )
+  const repeated = useMemo(
+    () =>
+      recurring &&
+      music?.gestures.map(({ time }) => (
+        <i key={time} className="recurring" style={{ left: (100 * time) / duration + '%' }} />
+      )),
+    [music, duration, recurring],
   )
   const prev = fr ? 'Figure précédente' : 'Previous figure'
   const next = fr ? 'Figure suivante' : 'Next figure'
@@ -201,6 +211,7 @@ export function Timeline({
         <div className="wave">
           {audio && <Wave audio={audio} />}
           {markers}
+          {repeated}
         </div>
         <div className="cursor" style={{ left: progress }} />
       </div>

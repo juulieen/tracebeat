@@ -65,6 +65,18 @@ test('gradual reveal starts with one route and matches the exported video at eac
   await expect(page.locator('#reveal-preview')).toContainText('1 → 2 → 3 → 7 → 11 → 16')
   await page.getByRole('switch', { name: 'Solo intro' }).check()
   await expect(page.locator('#reveal-preview')).toContainText('1 → 8 → 10 → 12 → 14 → 16')
+  const recurring = page.getByRole('switch', { name: 'Recurring sounds' })
+  await expect(recurring).not.toBeChecked()
+  await expect(page.locator('.wave .recurring')).toHaveCount(0)
+  await playhead.press('ArrowRight')
+  const originalStar = await skyMask(page)
+  await recurring.check()
+  await expect(page.locator('.wave .recurring')).toHaveCount(7)
+  expect(await skyMask(page)).not.toEqual(originalStar)
+  await recurring.uncheck()
+  expect(await skyMask(page)).toEqual(originalStar)
+  await recurring.check()
+  await playhead.press('Home')
   const snapshots = []
   for (const time of cairnStarts) {
     if (time) await playhead.press('ArrowRight')
@@ -80,9 +92,61 @@ test('gradual reveal starts with one route and matches the exported video at eac
   await (await result).saveAs(path)
   checkVideo(path, snapshots, false)
   await toggle.uncheck()
+  await recurring.uncheck()
   expect(await skyMask(page)).toEqual(original)
   await expect(transitions).toBeHidden()
   await expect(cycle).toBeChecked()
+})
+
+test('a quiet upload offers demos and a way back to the same excerpt', async ({
+  page,
+}, testInfo) => {
+  const { execFileSync } = await import('node:child_process')
+  await mkdir(testInfo.outputDir, { recursive: true })
+  const path = testInfo.outputPath('quiet.wav')
+  execFileSync('ffmpeg', [
+    '-v',
+    'error',
+    '-y',
+    '-f',
+    'lavfi',
+    '-i',
+    'anullsrc=r=12000:cl=mono:d=24',
+    path,
+  ])
+  await page.goto('/')
+  const advice = page.locator('.music-advice')
+  const tile = page.locator('.song + .fileinfo')
+  await expect(tile).toContainText('Cairn')
+  await expect(advice).toBeHidden()
+  await page.getByLabel('Import music', { exact: true }).setInputFiles(path)
+  await expect(advice).toContainText('Almost silent')
+  await expect(page.getByRole('switch', { name: 'Recurring sounds' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Export' })).toBeEnabled()
+  const start = page.getByRole('spinbutton', { name: 'Audio start (s)' })
+  await start.fill('3')
+  await start.press('Enter')
+  await page.getByRole('button', { name: 'Manual', exact: true }).click()
+  await expect(advice).toBeHidden()
+  await page.getByRole('button', { name: 'Auto', exact: true }).click()
+  await expect(advice).toContainText('Spaced bass hits')
+  await advice.getByRole('button', { name: 'Cairn' }).click()
+  await expect(tile).toContainText('Cairn')
+  await expect(advice).toBeHidden()
+  await page.getByRole('button', { name: 'Ridgeline', exact: true }).click()
+  await expect(tile).toContainText('Ridgeline')
+  await page.getByLabel('Français').click()
+  const back = page.getByRole('button', { name: 'Revenir à mon extrait' })
+  await back.click()
+  await expect(tile).toContainText('quiet.wav')
+  await expect(page.getByRole('spinbutton', { name: 'Début du son (s)' })).toHaveValue('3')
+  await expect(advice).toContainText('Extrait presque silencieux')
+  await expect(back).toBeHidden()
+  await advice.getByRole('button', { name: 'Ridgeline' }).click()
+  await expect(back).toBeVisible()
+  await page.getByRole('button', { name: 'Réinitialiser' }).click()
+  await expect(back).toBeHidden()
+  await expect(tile).toContainText('Cairn')
 })
 
 test('the first group can open the edit or arrive after a single solo pose', async ({ page }) => {

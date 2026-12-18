@@ -22,6 +22,7 @@ import { arrange } from './choreography.ts'
 import { rotation } from './rotation.ts'
 import { initialSelection } from './RouteSelection.tsx'
 import { align, analyze, repeatMusic } from './music.ts'
+import { assessExcerpt } from './recognition.ts'
 import { loadBackdrop, tile, type Backdrop, type Scene, type Style } from './scene.ts'
 import { Inspector, type Kind, type Media } from './Inspector.tsx'
 import { defaultTrack, soundtracks, type Song, type Soundtrack } from './soundtracks.ts'
@@ -36,6 +37,7 @@ const visual = {
   size: 84,
   height: 30,
   intensity: 75,
+  recurring: false,
   distance: true,
   night: true,
 }
@@ -61,6 +63,7 @@ function App() {
   const [background, setBackground] = useState<Media>(original)
   const [image, setImage] = useState<Backdrop | null>(null)
   const [song, setSong] = useState<Song | null>(null)
+  const [upload, setUpload] = useState<{ song: Song; start: number } | null>(null)
   const [edit, setTiming] = useState<Timing>(defaults)
   const [mode, setMode] = useState<Mode>('adaptive')
   const [autoDuration, setAutoDuration] = useState(true)
@@ -106,6 +109,13 @@ function App() {
     return { start: edit.start, cues }
   }, [mode, analysis, music, edit, section, passes])
   const cues = timing.cues
+  const guidance = useMemo(
+    () =>
+      mode === 'adaptive' && music && style.intensity > 0
+        ? assessExcerpt(music, cues, style.recurring)
+        : null,
+    [mode, music, cues, style.recurring, style.intensity > 0],
+  )
   const total = cycling ? poolSize : count
   const plan = useMemo(
     () => arrange(cues, count, music ?? undefined, progressive, revealSettings),
@@ -210,6 +220,7 @@ function App() {
       setImage(photo)
       setBackground(original)
       setSong(soundtrack)
+      setUpload(null)
       if (selection.fromStrava)
         setNotice(
           fr
@@ -284,13 +295,23 @@ function App() {
     setNotice('')
     setLoading(true)
     try {
-      setSong(await (track === defaultTrack ? defaultSong : loadSong(track)))
+      const soundtrack = await (track === defaultTrack ? defaultSong : loadSong(track))
+      if (song && !song.demo) setUpload({ song, start: edit.start })
+      setSong(soundtrack)
       setTiming({ ...edit, start: 0 })
     } catch {
       setNotice(fr ? 'Impossible de charger ce morceau.' : 'Could not load this track.')
     } finally {
       setLoading(false)
     }
+  }
+  function restoreUpload() {
+    if (!upload) return
+    rewind()
+    setNotice('')
+    setSong(upload.song)
+    setTiming({ ...edit, start: upload.start })
+    setUpload(null)
   }
   async function select(files: File[], kind: Kind) {
     if (kind === 'routes') {
@@ -316,6 +337,7 @@ function App() {
       } else {
         const file = files[0]
         const buffer = await decode(await file.arrayBuffer())
+        setUpload(null)
         setSong({ name: file.name, buffer })
         setTiming({ ...edit, start: 0 })
       }
@@ -409,6 +431,9 @@ function App() {
             },
             background,
             song,
+            guidance,
+            recurringHits: music?.gestures.length ?? 0,
+            restoreUpload: upload ? restoreUpload : undefined,
             switchSong,
             timing,
             style,
@@ -444,6 +469,7 @@ function App() {
             </button>
           </div>
           <Timeline
+            recurring={style.recurring && style.intensity > 0}
             {...{ player, audio, cues, index, duration, goTo, fr, expanded, markHere, music }}
             expand={() => setExpanded(!expanded)}
           />

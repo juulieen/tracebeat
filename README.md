@@ -46,6 +46,12 @@ The editor supports up to four minutes, or 3:54 with complete demo passes. If th
 
 ## How the music drives the animation
 
+**Pick a passage.** Listen for a few distinct attacks with space between them. Try the bass hits in **Cairn** or the drums in **Ridgeline**. For an uploaded song, move **Audio start (s)** to the beginning of a chorus. After trying a demo, **Restore my excerpt** brings back your last upload and its start time. The studio keeps that audio in browser memory until you replace it, reset the studio or close the page.
+
+**Check the fit.** In Auto with intensity above zero, Tracebeat gives a hint near the music tile if the excerpt is nearly silent, has few clear attacks or leaves many accents unanswered. A [separate check](src/recognition.ts) looks for short rises in eight frequency bands and picks up to eight prominent accents per 18 seconds. If at most half fall within 100 ms of a cut, pulse or enabled gesture, the hint shows the count. This estimates timing only. You can always keep the music and export.
+
+**Try Recurring sounds.** This optional effect starts off. It compares the first 60 ms of each attack with the preceding sound across 32 frequency bands. When similar sounds appear at least three times, even at irregular intervals, low hits lift the group and brighter hits turn it. Purple dots on the waveform show where to look. Toggle the effect during playback to compare the motion without changing the figures, cuts or soundtrack. Dense passages can mask repeats, and different instruments can have similar attacks.
+
 **Listen at two time scales.** Every 10 ms the [audio analyzer](src/music.ts) measures the spectrum with a windowed FFT. Short attacks drive individual pulses. The [structure detector](src/structure.ts) compares volume, bass and eight frequency bands over longer windows to find changes of texture, sustained rises and returns from a rest. The taller marks on the waveform show stronger candidates for a transition.
 
 **Plan the whole excerpt.** In Auto, the [planner](src/compose.ts) uses dynamic programming to choose the number and timing of figures. It rewards musical changes, leaves room for longer holds in calm sections and preserves the exact duration. A build can draw the routes into a spiral. A sustained return of the bass can trigger a radial burst. Auto uses at most one burst per pass of the music. These are estimates based on the sound, so you can move a cut or replace any figure by hand.

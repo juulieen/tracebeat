@@ -273,6 +273,41 @@ small {
 .soundtracks .alternate:hover {
   color: #e2d9ff;
 }
+.music-advice {
+  display: grid;
+  gap: 7px;
+  padding: 12px;
+  border-radius: 10px;
+  background: #29231f;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #dfd6ce;
+}
+.music-advice strong {
+  color: #ffc696;
+}
+.music-advice p {
+  margin: 0;
+}
+.music-advice > div {
+  display: flex;
+  gap: 8px;
+}
+.music-advice button {
+  flex: 1;
+  padding: 8px 4px;
+  flex-direction: column;
+  gap: 3px;
+  border-radius: 7px;
+  color: #d7c7ff;
+  background: #373143;
+}
+.music-advice button:hover {
+  background: #443957;
+}
+.music-advice small {
+  color: #d2ceda;
+}
 .timing {
   gap: 14px;
   margin-top: 16px;
@@ -386,6 +421,18 @@ small {
 .intensity output {
   text-align: right;
   color: #ff956c;
+}
+.recurring-control {
+  margin-top: 15px;
+}
+.recurring-control small {
+  display: block;
+  margin-top: 5px;
+  line-height: 1.5;
+}
+.recurring-control input:disabled {
+  opacity: 0.6;
+  cursor: default;
 }
 .start input {
   width: 90px;
@@ -812,6 +859,15 @@ canvas {
 .wave .impact {
   width: 2px;
   background: #fff3dc;
+}
+.wave .recurring {
+  top: 3px;
+  width: 6px;
+  height: 6px;
+  margin-left: -3px;
+  background: #d5c1ff;
+  box-shadow: 0 0 0 1px #342e46;
+  border-radius: 50%;
 }
 .wave {
   position: relative;

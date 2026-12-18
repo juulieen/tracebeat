@@ -11,6 +11,7 @@ export type Style = {
   size: number
   height: number
   intensity: number
+  recurring: boolean
   distance: boolean
   night: boolean
 }
@@ -194,7 +195,7 @@ export function paint(ctx: CanvasRenderingContext2D, scene: Scene, time: number)
   // brightness carry the delayed wave, so adjacent rows stay aligned.
   const intensity = style.intensity / 100
   const scale = half * (0.91 + 0.055 * energy + 0.022 * bass + 0.04 * hit - 0.09 * build)
-  const cards = formation(plan, time, intensity)
+  const cards = formation(plan, time, intensity, style.recurring)
   const fit = frameScale(cards, scale, half, centerY)
   ctx.scale(fit, fit)
   for (const card of cards) {

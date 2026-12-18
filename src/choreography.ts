@@ -177,7 +177,35 @@ function accent(poses: ReturnType<typeof positions>, figure: Figure, punch: numb
   return poses
 }
 
-export function formation(plan: ReturnType<typeof arrange>, time: number, intensity = 0) {
+export function formation(
+  plan: ReturnType<typeof arrange>,
+  time: number,
+  intensity = 0,
+  recurring = false,
+) {
+  const cards = poseAt(plan, time, intensity)
+  if (!recurring || !intensity) return cards
+  // One gesture across the finished formation, even midway through a cut.
+  // The 400 ms window fits between two hits and peaks on the attack.
+  const hit = plan.music?.gestures.find((g) => time >= g.time - 0.12 && time <= g.time + 0.28)
+  if (!hit) return cards
+  const dt = time - hit.time
+  const amount = intensity * (1 - ease(0, dt < 0 ? 0.12 : 0.28, abs(dt)))
+  const c = Math.cos(0.26 * amount),
+    s = sin(0.26 * amount)
+  for (const card of cards) {
+    const { x, y } = card
+    if (hit.kind === 'lift') {
+      card.y -= 0.17 * amount
+    } else {
+      card.x = x * c - y * s
+      card.y = x * s + y * c
+    }
+  }
+  return cards
+}
+
+function poseAt(plan: ReturnType<typeof arrange>, time: number, intensity: number) {
   const { cues, shots, music } = plan
   const { index, phase } = locate(cues, time)
   const current = cues[index]

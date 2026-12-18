@@ -1,6 +1,7 @@
 import FFT from 'fft.js'
 import { startOf, type Cue } from './timing.ts'
 import { hz, repeatedAccents, repeatedPairs, structure, type Moment } from './structure.ts'
+import { binsPerOctave, landmarks, recurringSounds, type Gesture } from './recognition.ts'
 
 export type Accent = { time: number; strength: number }
 export type Music = ReturnType<typeof structure> & {
@@ -10,6 +11,9 @@ export type Music = ReturnType<typeof structure> & {
   punch: Float32Array
   phrases: number[][]
   calls: number[]
+  notes: number[]
+  landmarks: number[]
+  gestures: Gesture[]
   light: Float32Array
   level: Float32Array
   motion: Float64Array
@@ -116,9 +120,14 @@ export function analyze(channels: Float32Array[], sampleRate: number): Music {
   const level = new Float32Array(frames),
     flux = new Float32Array(frames)
   const bands = Array.from({ length: 8 }, () => new Float32Array(frames))
-  const bandOf = Uint8Array.from(power, (_, k) =>
-    Math.min(7, Math.floor(Math.log2(Math.max(1, (k * sampleRate) / size / 60)))),
+  const detail = Array.from({ length: 8 * binsPerOctave }, () => new Float32Array(frames))
+  const detailOf = Uint8Array.from(power, (_, k) =>
+    Math.min(
+      detail.length - 1,
+      Math.floor(binsPerOctave * Math.log2(Math.max(1, (k * sampleRate) / size / 60))),
+    ),
   )
+  const bandOf = Uint8Array.from(detailOf, (bin) => Math.floor(bin / binsPerOctave))
   for (let frame = 0; frame < frames; frame++) {
     const left = Math.round((frame * sampleRate) / hz) - size / 2
     power.fill(0)
@@ -136,6 +145,7 @@ export function analyze(channels: Float32Array[], sampleRate: number): Music {
       const freq = (k * sampleRate) / size
       total += energy
       bands[bandOf[k]][frame] += energy
+      detail[detailOf[k]][frame] += energy
       if (freq < 180) low += energy
       if (freq > 1900) high += energy
       // Positive spectral flux responds to a new note at unchanged volume.
@@ -179,6 +189,7 @@ export function analyze(channels: Float32Array[], sampleRate: number): Music {
   }
   const dynamics = structure(level, bass, bands, accents)
   const { attack, punch, notes, calls } = pulses(accents, dynamics.events, dynamics.energy, bands)
+  const gestures = recurringSounds(detail, accents, notes, dynamics.energy)
   const phrases = repeatedAccents(
     notes.sort((a, b) => a - b),
     bands,
@@ -203,6 +214,9 @@ export function analyze(channels: Float32Array[], sampleRate: number): Music {
     level,
     attack,
     punch,
+    notes,
+    gestures,
+    landmarks: landmarks(bands),
     phrases,
     calls,
     motion,
@@ -276,6 +290,11 @@ export function repeatMusic(music: Music, passes: number): Music {
     level: repeat(music.level),
     attack: repeat(music.attack),
     punch: repeat(music.punch),
+    notes: times.flatMap((offset) => music.notes.map((t) => shift(t, offset))),
+    landmarks: times.flatMap((offset) => music.landmarks.map((t) => shift(t, offset))),
+    gestures: times.flatMap((offset) =>
+      music.gestures.map((g) => ({ ...g, time: shift(g.time, offset) })),
+    ),
     calls: times.flatMap((offset) => music.calls.map((t) => shift(t, offset))),
     accents: times.flatMap((offset) =>
       music.accents.map((a) => ({ ...a, time: shift(a.time, offset) })),
